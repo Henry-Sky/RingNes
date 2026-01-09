@@ -16,6 +16,10 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(Qt6_ROOT "/usr/local/Qt-6.10.1")
 endif ()
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_compile_definitions(DEBUG_MODE)
+endif()
+
 find_package(Qt6 REQUIRED COMPONENTS
         Core
         Widgets
@@ -25,6 +29,8 @@ add_executable(RingNes
         main.cpp
         RingWindow.cpp
         RingWindow.h
+        utils/FPSCounter.cpp
+        utils/FPSCounter.h
 )
 
 target_link_libraries(RingNes

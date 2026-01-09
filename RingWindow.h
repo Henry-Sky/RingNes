@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QLabel>
 #include <QPushButton>
+#include <QVBoxLayout>
+#include "utils/FPSCounter.h"
 
 class RingWindow : public QMainWindow {
     Q_OBJECT
@@ -19,9 +21,15 @@ public:
     ~RingWindow() override;
 
 private:
-    QTimer *timer;
-    QLabel *mainView;
-    QPushButton *stepBtn;
+    QTimer *m_timer;
+    QLabel *m_viewLabel;
+    QWidget *m_centralWidget;
+    QVBoxLayout *mainLayout;
+    QPushButton *m_stepButton;
+#ifdef DEBUG_MODE
+    QLabel *m_fpsLabel;
+    FPSCounter *m_fpsCounter;
+#endif
 
 private slots:
     void update();

@@ -3,40 +3,55 @@
 //
 
 #include "RingWindow.h"
+#include <iomanip>
 #include <iostream>
 #include <qcoreevent.h>
+#include <QStatusBar>
 #include <QVBoxLayout>
 
 RingWindow::RingWindow(QWidget *parent) : QMainWindow(parent) {
     // 创建需要的组件
-    mainView = new QLabel(this);
-    stepBtn = new QPushButton(this);
-    auto *centralWidget = new QWidget(this);
-    auto *mainLayout = new QVBoxLayout(centralWidget);
+    m_viewLabel = new QLabel(this);
+    m_stepButton = new QPushButton(this);
+    m_centralWidget = new QWidget(this);
+    mainLayout = new QVBoxLayout(m_centralWidget);
     // 配置各个组件
-    mainView->setAlignment(Qt::AlignCenter);
-    mainView->setText("Hello Qt!");
-    stepBtn->setText(QStringLiteral("Next Step"));
+    m_viewLabel->setAlignment(Qt::AlignCenter);
+    m_viewLabel->setText("Hello Qt!");
+    m_stepButton->setText(QStringLiteral("Next Step"));
     // 设置布局
-    centralWidget->setLayout(mainLayout);
-    mainLayout->addWidget(mainView);
-    mainLayout->addWidget(stepBtn);
+    m_centralWidget->setLayout(mainLayout);
+    mainLayout->addWidget(m_viewLabel);
+    mainLayout->addWidget(m_stepButton);
     // 定时器
-    timer = new QTimer(this);
-    connect(timer,SIGNAL(timeout()),this,SLOT(update()));
-    timer->start(16);
+    m_timer = new QTimer(this);
+    connect(m_timer,SIGNAL(timeout()),this,SLOT(update()));
+    m_timer->start(1000 / 60);
     // 窗口设置
-    setCentralWidget(centralWidget);
+    setCentralWidget(m_centralWidget);
     resize(640, 480);
     setWindowTitle("RingNES");
     std::cout << "RingWindow created" << std::endl;
+
+#ifdef DEBUG_MODE  // 调试配置
+    m_fpsCounter = new FPSCounter();
+    m_fpsLabel = new QLabel(this);
+    statusBar()->showMessage("Debug 模式", 3000);
+    statusBar()->addPermanentWidget(m_fpsLabel);
+#endif
 }
 
 RingWindow::~RingWindow() {
-    timer->stop();
+#ifdef DEBUG_MODE  // 调试配置
+    delete m_fpsCounter;
+#endif
+    m_timer->stop();
     std::cout << "RingWindow deleted" << std::endl;
 }
 
 void RingWindow::update() {
-    std::cout << "RingWindow updated" << std::endl;
+#ifdef DEBUG_MODE  // 调试配置
+    const double fps = m_fpsCounter->tick();
+    m_fpsLabel->setText(QString::number(fps));
+#endif
 }
