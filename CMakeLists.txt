@@ -1,20 +1,27 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 4.0)
 project(RingNes)
 
 set(CMAKE_CXX_STANDARD 20)
 
-if(MSVC)
-    message(STATUS "使用MSVC构建项目")
-    add_compile_options(/utf-8)
-endif()
+set(CMAKE_AUTOMOC ON)   # 自动处理 Q_OBJECT 宏
+set(CMAKE_AUTORCC ON)   # 如果使用资源文件
+set(CMAKE_AUTOUIC ON)   # 如果使用 UI 文件
 
-# set(CMAKE_PREFIX_PATH "C:\\Users\\Henry\\Library\\qt-6.11\\lib\\cmake")
-set(Qt6_ROOT "C:/Users/Henry/Library/qt-6.11")
+if (MSVC)
+    message(STATUS "使用 MSVC 构建项目")
+    set(Qt6_ROOT "C:/Users/Henry/Library/qt-6.11")
+    add_compile_options(/utf-8)
+elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(STATUS "使用 ${CMAKE_CXX_COMPILER_ID} 构建项目")
+    set(Qt6_ROOT "/usr/local/Qt-6.10.1")
+endif ()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
 
 add_executable(RingNes
-        main.cpp)
+        main.cpp
+        RingWindow.cpp
+        RingWindow.h)
 
 target_link_libraries(RingNes
         Qt6::Core
