@@ -3,7 +3,7 @@
 //
 
 #include <QApplication>
-#include "RingWindow.h"
+#include "src/RingWindow.h"
 
 // 窗口示例，如果不显示窗口检查环境变量里的QT运行库dll是否完整
 int main(int argc, char *argv[]) {

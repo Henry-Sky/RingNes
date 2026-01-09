@@ -27,10 +27,12 @@ find_package(Qt6 REQUIRED COMPONENTS
 
 add_executable(RingNes
         main.cpp
-        RingWindow.cpp
-        RingWindow.h
-        utils/FPSCounter.cpp
-        utils/FPSCounter.h
+        src/RingWindow.cpp
+        src/RingWindow.h
+        src/utils/FPSCounter.cpp
+        src/utils/FPSCounter.h
+        src/Bus.cpp
+        src/Bus.h
 )
 
 target_link_libraries(RingNes

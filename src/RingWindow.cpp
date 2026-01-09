@@ -25,7 +25,7 @@ RingWindow::RingWindow(QWidget *parent) : QMainWindow(parent) {
     mainLayout->addWidget(m_stepButton);
     // 定时器
     m_timer = new QTimer(this);
-    connect(m_timer,SIGNAL(timeout()),this,SLOT(update()));
+    connect(m_timer,SIGNAL(timeout()), this,SLOT(update()));
     m_timer->start(1000 / 60);
     // 窗口设置
     setCentralWidget(m_centralWidget);
