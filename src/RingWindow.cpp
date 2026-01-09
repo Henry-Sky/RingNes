@@ -4,7 +4,6 @@
 
 #include "RingWindow.h"
 #include <iomanip>
-#include <iostream>
 #include <qcoreevent.h>
 #include <QStatusBar>
 #include <QVBoxLayout>
@@ -31,7 +30,6 @@ RingWindow::RingWindow(QWidget *parent) : QMainWindow(parent) {
     setCentralWidget(m_centralWidget);
     resize(640, 480);
     setWindowTitle("RingNES");
-    std::cout << "RingWindow created" << std::endl;
 
 #ifdef DEBUG_MODE  // 调试配置
     m_fpsCounter = new FPSCounter();
@@ -46,7 +44,6 @@ RingWindow::~RingWindow() {
     delete m_fpsCounter;
 #endif
     m_timer->stop();
-    std::cout << "RingWindow deleted" << std::endl;
 }
 
 void RingWindow::update() {

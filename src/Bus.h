@@ -13,7 +13,7 @@ public:
     ~Bus();
 
 private:
-    int m_ram;
+    int *m_ram;
 };
 
 
