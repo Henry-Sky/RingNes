@@ -6,6 +6,7 @@
 #define RINGNES_RINGWINDOW_H
 
 #include <QMainWindow>
+#include <QTimer>
 #include <QLabel>
 #include <QPushButton>
 
@@ -13,13 +14,17 @@ class RingWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    RingWindow(QWidget *parent = nullptr);
+    explicit RingWindow(QWidget *parent = nullptr);
 
     ~RingWindow() override;
 
 private:
+    QTimer *timer;
     QLabel *mainView;
     QPushButton *stepBtn;
+
+private slots:
+    void update();
 };
 
 

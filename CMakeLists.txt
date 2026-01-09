@@ -16,13 +16,18 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(Qt6_ROOT "/usr/local/Qt-6.10.1")
 endif ()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
+find_package(Qt6 REQUIRED COMPONENTS
+        Core
+        Widgets
+)
 
 add_executable(RingNes
         main.cpp
         RingWindow.cpp
-        RingWindow.h)
+        RingWindow.h
+)
 
 target_link_libraries(RingNes
         Qt6::Core
-        Qt6::Widgets)
+        Qt6::Widgets
+)
