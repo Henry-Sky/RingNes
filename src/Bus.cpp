@@ -11,3 +11,11 @@ Bus::Bus() {
 Bus::~Bus() {
     delete m_ram;
 }
+
+uint8_t Bus::readRam(uint16_t address) {
+    return m_ram[address];
+}
+
+void Bus::writeRam(uint16_t address, uint8_t value) {
+    m_ram[address] = value;
+}

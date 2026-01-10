@@ -13,6 +13,10 @@ public:
 
     ~Bus();
 
+    uint8_t readRam(uint16_t address);
+
+    void writeRam(uint16_t address, uint8_t value);
+
 private:
     uint8_t *m_ram;
 };

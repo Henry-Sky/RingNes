@@ -30,4 +30,7 @@ uint8_t CPU::readBus(uint16_t address) {
     if (m_bus == nullptr) {
         return 0x00;
     }
+    if (address < 0x2000) {
+        return m_bus->readRam(address);
+    }
 }
