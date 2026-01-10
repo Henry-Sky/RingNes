@@ -33,6 +33,8 @@ add_executable(RingNes
         src/utils/FPSCounter.h
         src/Bus.cpp
         src/Bus.h
+        src/CPU.cpp
+        src/CPU.h
 )
 
 target_link_libraries(RingNes

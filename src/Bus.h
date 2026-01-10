@@ -4,6 +4,7 @@
 
 #ifndef RINGNES_BUS_H
 #define RINGNES_BUS_H
+#include <cstdint>
 
 
 class Bus {
@@ -13,7 +14,7 @@ public:
     ~Bus();
 
 private:
-    int *m_ram;
+    uint8_t *m_ram;
 };
 
 

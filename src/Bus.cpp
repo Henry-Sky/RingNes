@@ -5,7 +5,7 @@
 #include "Bus.h"
 
 Bus::Bus() {
-    m_ram = new int[2048];
+    m_ram = new uint8_t[2048];
 }
 
 Bus::~Bus() {
