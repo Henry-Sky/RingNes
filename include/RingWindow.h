@@ -10,7 +10,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
-#include "utils/FPSCounter.h"
+#include "FPSCounter.h"
 
 class RingWindow : public QMainWindow {
     Q_OBJECT

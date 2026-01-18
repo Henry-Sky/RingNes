@@ -2,7 +2,7 @@
 // Created by Henry Huang on 2026/1/9.
 //
 
-#include "FPSCounter.h"
+#include "../include/FPSCounter.h"
 
 FPSCounter::FPSCounter() {
     m_fps = 0.0;

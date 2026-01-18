@@ -2,7 +2,7 @@
 // Created by Henry Huang on 2026/1/10.
 //
 
-#include "CPU.h"
+#include "../include/CPU.h"
 
 #include <iostream>
 #include <ostream>

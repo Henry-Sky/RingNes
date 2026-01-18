@@ -2,7 +2,7 @@
 // Created by Henry Huang on 2026/1/9.
 //
 
-#include "RingWindow.h"
+#include "../include/RingWindow.h"
 #include <iomanip>
 #include <qcoreevent.h>
 #include <QStatusBar>
