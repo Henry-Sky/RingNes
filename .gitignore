@@ -1,0 +1,52 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Test, coverage and type-checker output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Virtual environments and packaging output
+.venv/
+venv/
+env/
+ENV/
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Local Python version managers
+.python-version
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local emulator data and copyrighted ROM files
+Rom/
+roms/
+*.nes
+*.fds
+*.ips
+*.bps
+*.sav
+*.state
+
+# Local logs and scratch files
+*.log
+*.tmp
+.tmp/
+
+# Local scratch script
+test.py

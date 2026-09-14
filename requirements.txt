@@ -1,0 +1,2 @@
+# RingNes currently uses only Python's standard library.
+# Supported Python version: >= 3.10

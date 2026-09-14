@@ -1,0 +1,46 @@
+# Repository Guidelines
+
+## 项目结构与模块组织
+
+RingNes 是一个仅使用 Python 标准库实现的 NES 模拟器原型。
+
+- `cpu.py`：6502 CPU 指令、寄存器、寻址模式和中断。
+- `ppu.py`：PPU 2C02 寄存器、VRAM、调色板及背景/精灵渲染。
+- `bus.py`：CPU、PPU、卡带之间的地址映射、时钟和 OAM DMA。
+- `cartridge.py`：iNES ROM 加载和 Mapper 选择。
+- `Mapper/`：各 Mapper 实现，如 `mapper_000.py`。
+- `display.py`：Tkinter 调试显示；`main.py`：模拟器入口原型。
+- `utils.py`、`sprite.py`：共享枚举、像素类型和帧缓冲。
+- `REQUIREMENTS.md`：功能需求和开发路线；后续测试应放在 `tests/`。
+
+ROM 应放在本地 `Rom/` 或 `roms/` 目录中，不得提交到仓库。
+
+## 构建、测试与开发命令
+
+项目要求 Python 3.10+，当前没有第三方 Python 依赖。
+
+```bash
+python -m venv .venv                 # 创建虚拟环境
+python -m pip install -r requirements.txt
+python -m compileall -q .            # 检查 Python 语法
+python display.py path/to/game.nes   # 启动 Tkinter 显示原型
+python main.py path/to/game.nes      # 启动主入口原型
+```
+
+当前尚未配置正式测试框架。不要将 `test.py` 视为测试套件；新增测试请放入 `tests/`。
+
+## 编码风格与命名约定
+
+使用 4 个空格缩进和 UTF-8 编码。函数与变量使用 `snake_case`，类使用 `PascalCase`，常量使用大写命名。模拟器核心逻辑应与 Tkinter 解耦。CPU 和内存边界必须明确保留 8 位/16 位截断；涉及硬件时序或地址映射时补充注释。项目未配置格式化工具或 Linter，请遵循 PEP 8，并运行 `git diff --check`。
+
+## 测试规范
+
+优先为 CPU 标志位、寻址模式、Mapper 银行映射、总线镜像、PPU 寄存器和 DMA 编写确定性单元测试。测试文件命名为 `test_<module>.py`，测试函数命名为 `test_<behavior>`。每修复一个模拟器缺陷，都应增加对应回归测试。测试 ROM 必须合法使用，且不得提交二进制 ROM。
+
+## Commit 与 Pull Request 规范
+
+现有提交信息较短，多使用祈使句，但格式并不统一。新提交应使用简洁明确的祈使句，例如：`Fix Mapper 000 address bounds`。每个提交保持单一目的。PR 应说明修改的硬件行为、列出执行过的验证命令及结果、说明使用的 ROM 或测试夹具；涉及画面变化时附截图或短视频，并注明已知兼容性限制。
+
+## 安全与配置提示
+
+不得提交版权 ROM、存档、模拟器状态、虚拟环境、日志或凭据。通过命令行显式传入 ROM 路径，并在处理不受信任的输入前检查文件加载逻辑。

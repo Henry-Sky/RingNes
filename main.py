@@ -1,12 +1,14 @@
+import argparse
+
 from bus import Bus
 from utils import ColorMap
 from cartridge import Cartridge
 
 
 class RingNES(object):
-    def __init__(self):
+    def __init__(self, rom_path: str):
         self.bus = Bus()
-        self.cart = Cartridge("./Rom/mario.nes")
+        self.cart = Cartridge(rom_path)
         self.screen = None
 
         self.bEmulationRun = False
@@ -41,7 +43,12 @@ class RingNES(object):
 
 
 def main():
-    nes = RingNES()
+    parser = argparse.ArgumentParser(description="Run the RingNes emulator")
+    parser.add_argument("rom_path", help="path to an iNES .nes ROM file")
+    args = parser.parse_args()
+
+    nes = RingNES(args.rom_path)
+    nes.Start()
 
 
 if __name__ == '__main__':

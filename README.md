@@ -1,29 +1,76 @@
 # RingNes
-基于 python 的 NES 模拟器
 
-#### 参考链接
-[olcNES](https://github.com/OneLoneCoder/olcNES), 
-[NES_DEV](https://www.nesdev.org/wiki/Nesdev_Wiki)，
-etc
+基于 Python 标准库实现的 NES 模拟器学习项目。
 
-#### 项目想法
-都说 python 开发效率高, 实践周抽空试试搞个nes模拟器，加深一下对计算机底层逻辑的理解。  
-感觉调包就没意思了，挑战仅使用 python 内置模块。
+## 项目状态
 
-#### 引入模块
-enum : 试图模仿C/C++结构体  
-tkinter : 创建图形界面
+当前处于原型和调试阶段。CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立，但启动入口、PPU 渲染时序、线程模型和测试体系仍在完善中。项目目前不能视为可运行商业游戏的完整模拟器。
 
-#### 程序入口
-main.py : 理想入口
-display : 画面调式中
+详细目标和验收标准见 [REQUIREMENTS.md](REQUIREMENTS.md)。
 
-#### 代码现状
-大部分参考资料为英文 故代码注释直接CV的英文修改  
-仅实现 cpu, ppu, bus, carteidge, mapper000 正在调试 ...
+## 特性范围
 
-问题一: 模拟CPU时, PC会从 0x8ecd 跳到 0x18ecd, 怀疑是移位操作的溢出位没有舍去, 错误保留了高位的"1".  
+- 6502 CPU 基础指令、寄存器和中断逻辑
+- PPU 2C02 基础寄存器、VRAM、调色板、Name Table、Pattern Table 和 OAM 逻辑
+- CPU/PPU/卡带之间的系统总线及 OAM DMA 基础逻辑
+- iNES 卡带头、PRG/CHR 数据读取
+- Mapper 000、001、002、003、004、066 的实现或代码框架
+- Tkinter 调试显示原型
 
-问题二: 模拟PPU的 Pattern, Name, Palette 失败, 画面不能更新, 而且画面逐点逐行扫描效率太低, 开了16个线程去调总线时钟, 仍然刷新缓慢.  
+暂不支持 APU、完整手柄输入、NES 2.0 和所有 Mapper 的完整兼容性。
 
-要复习备考暂时弃坑, 对于用纯 python 实现高效的 int8/uint8, int16/uint16 数据结构 没有头绪
+## 环境要求
+
+- Python 3.10+
+- Tkinter（部分 Linux 发行版需要单独安装系统包）
+- 无第三方 Python 依赖，依赖说明见 [requirements.txt](requirements.txt)
+
+## 快速开始
+
+```bash
+python -m venv .venv
+source .venv/bin/activate       # Windows: .venv\\Scripts\\activate
+python -m pip install -r requirements.txt
+```
+
+准备一个自己拥有使用权的 iNES ROM。ROM 文件和 `Rom/` 目录已被 `.gitignore` 排除，不应提交到仓库。
+
+项目入口仍在开发中；启动调试显示时通过命令行传入 ROM 路径：
+
+```bash
+python display.py path/to/your-game.nes
+```
+
+也可以运行无 GUI 的入口原型：
+
+```bash
+python main.py path/to/your-game.nes
+```
+
+运行前请确保 ROM 已准备就绪，并且当前工作目录为项目根目录。
+
+## 目录结构
+
+```text
+RingNes/
+├── main.py              # 模拟器入口原型
+├── bus.py               # CPU/PPU/卡带总线
+├── cpu.py               # 6502 CPU
+├── ppu.py               # PPU 2C02
+├── cartridge.py         # iNES 卡带加载
+├── display.py           # Tkinter 调试显示
+├── sprite.py            # 画布像素数据
+├── utils.py             # 枚举、像素和辅助类型
+├── Mapper/              # Mapper 实现
+├── REQUIREMENTS.md      # 项目需求与路线图
+└── requirements.txt     # Python 依赖声明
+```
+
+## 参考资料
+
+- [olcNES](https://github.com/OneLoneCoder/olcNES)
+- [NESdev Wiki](https://www.nesdev.org/wiki/Nesdev_Wiki)
+
+## 许可证与 ROM 版权
+
+本项目当前未声明正式开源许可证，使用、修改和分发前请先确认项目所有者的授权意图。NES ROM 不属于本项目内容；请仅使用自己拥有或获授权使用的 ROM。

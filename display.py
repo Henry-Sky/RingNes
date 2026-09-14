@@ -4,6 +4,7 @@ Date: 2024-06-24
 """
 
 import tkinter as tk
+import argparse
 from bus import Bus
 import random
 import threading
@@ -96,10 +97,14 @@ class Display:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the RingNes Tkinter display")
+    parser.add_argument("rom_path", help="path to an iNES .nes ROM file")
+    args = parser.parse_args()
+
     root = tk.Tk()
     app = Display(root)
     bus = Bus()
-    cart = Cartridge("./Rom/mario.nes")
+    cart = Cartridge(args.rom_path)
     bus.insertCartridge(cart)
     bus.reset()
     app.connectBus(bus)
