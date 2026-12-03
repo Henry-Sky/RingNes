@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from main import RingNES, main
+from controller import Button, StandardController
 
 
 class MainTests(unittest.TestCase):
@@ -35,6 +36,9 @@ class MainTests(unittest.TestCase):
         self.root.after_cancel.assert_called_once_with("scheduled")
         self.root.destroy.assert_called_once()
         self.assertFalse(self.app.running)
+        self.root.bind.assert_any_call("<KeyPress>", self.app.keyboard.on_key_press)
+        self.root.bind.assert_any_call("<KeyRelease>", self.app.keyboard.on_key_release)
+        self.root.bind.assert_any_call("<FocusOut>", self.app.keyboard.on_focus_out)
 
     def test_tick_yields_to_ui_before_frame_completes(self):
         self.app._tick()
@@ -66,6 +70,21 @@ class MainTests(unittest.TestCase):
         self.app.toggle_pause()
         self.app._tick()
         self.assertEqual(self.bus.clock.call_count, 4)
+
+    def test_keyboard_updates_real_controller_and_pause_reset_release_buttons(self):
+        self.bus.controllers = [StandardController(), None]
+        self.app.keyboard.on_key_press(SimpleNamespace(keysym="z", keycode=52))
+        self.assertEqual(self.bus.controllers[0].buttons, Button.A)
+        self.app.toggle_pause()
+        self.assertEqual(self.bus.controllers[0].buttons, 0)
+        self.app.toggle_pause()
+        self.app.keyboard.on_key_press(SimpleNamespace(keysym="Up", keycode=111))
+        self.assertEqual(self.bus.controllers[0].buttons, Button.UP)
+        self.app.reset()
+        self.assertEqual(self.bus.controllers[0].buttons, 0)
+        self.app.keyboard.on_key_press(SimpleNamespace(keysym="x", keycode=53))
+        self.app.stop()
+        self.assertEqual(self.bus.controllers[0].buttons, 0)
 
     def test_close_cancels_callback_and_destroys_window_once(self):
         self.app._after_id = "scheduled"

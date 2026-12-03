@@ -3,7 +3,7 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-18
 """
 
-"""Instruction
+"""INSTRUCTION
 
 table ref: https://www.cnblogs.com/xiayong123/archive/2011/08/14/3717572.html
 
@@ -50,6 +50,7 @@ table ref: https://www.cnblogs.com/xiayong123/archive/2011/08/14/3717572.html
 from cpu import Cpu6502
 from ppu import Ppu2c02
 from cartridge import Cartridge
+from controller import StandardController
 from utils import UnsignedRegister
 
 
@@ -57,10 +58,13 @@ class Bus:
     dma_page = UnsignedRegister(8)
     dma_addr = UnsignedRegister(8)
     dma_data = UnsignedRegister(8)
+    cpu_data_latch = UnsignedRegister(8)
 
     def __init__(self):
         self.__nSystemClockCounter = 0
         self.__nmi_pending = False
+        self.cpu_data_latch = 0
+        self.controllers = [StandardController(), None]  # 1P connected, 2P unplugged.
         self.cpuRam = bytearray(2 * 1024)  # $0000 ~ $07FF NES 2KB RAM
         self.ppu = Ppu2c02()
         self.cpu = Cpu6502()
@@ -78,6 +82,7 @@ class Bus:
     def cpuWrite(self, addr: int, data: int):
         addr &= 0xFFFF
         data &= 0xFF
+        self.cpu_data_latch = data
         if self.__cart is not None and self.__cart.cpuWrite(addr, data):
             pass
         elif 0x0000 <= addr <= 0x1FFF:
@@ -91,6 +96,10 @@ class Bus:
             self.dma_addr = 0
             self.dma_dummy = True
             self.dma_transfer = True
+        elif addr == 0x4016:
+            for controller in self.controllers:
+                if controller is not None:
+                    controller.write_strobe(data)
 
     def cpuRead(self, addr: int, readonly: bool) -> int:
         addr &= 0xFFFF
@@ -104,7 +113,16 @@ class Bus:
         elif 0x2000 <= addr <= 0x3fff:
             # 8KB [$2000~$3FFF]: 1024 Mirror * 8B PPU Resister
             data = self.ppu.cpuRead(addr & 0x0007, readonly)
-        return data & 0xFF
+        elif addr in (0x4016, 0x4017):
+            controller = self.controllers[addr & 1]
+            bit = controller.read(readonly) if controller is not None else 0
+            # NES-001 ports: D0 serial data, D1-D4 idle peripherals,
+            # D5-D7 retain the previous CPU data-bus value.
+            data = (self.cpu_data_latch & 0xE0) | bit
+        data &= 0xFF
+        if not readonly:
+            self.cpu_data_latch = data
+        return data
 
     def insertCartridge(self, cart: Cartridge):
         self.__cart = cart
@@ -112,6 +130,10 @@ class Bus:
         self.__bCartInserted = True
 
     def reset(self):
+        self.cpu_data_latch = 0
+        for controller in self.controllers:
+            if controller is not None:
+                controller.reset()
         if self.__cart is not None:
             self.__cart.reset()
         self.cpu.reset()

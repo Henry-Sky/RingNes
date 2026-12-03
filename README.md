@@ -19,8 +19,9 @@ CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立。CPU 已�
 - iNES 卡带头、PRG/CHR 数据读取
 - Mapper 000、001、002、003、004、066 的实现或代码框架
 - Tkinter 调试显示原型
+- 标准 NES 手柄串行接口和 1P 键盘映射
 
-暂不支持 APU、完整手柄输入、NES 2.0 和所有 Mapper 的完整兼容性。
+暂不支持 APU、USB 手柄与扩展输入设备、NES 2.0 和所有 Mapper 的完整兼容性。
 
 ## 环境要求
 
@@ -53,6 +54,19 @@ python main.py path/to/your-game.nes
 `display.py` 是同一启动流程的兼容入口。默认按 2 倍显示，`--scale 1` 至
 `--scale 4` 可调整大小。空格暂停/继续，R 复位，Esc 或关闭窗口退出。
 
+默认连接 1P 标准手柄，窗口获得焦点后使用以下映射：
+
+| 键盘 | NES 按钮 |
+| --- | --- |
+| Z / X | A / B |
+| Enter（含数字键盘 Enter） | Start |
+| 右 Shift | Select |
+| 方向键 | 上 / 下 / 左 / 右 |
+
+支持斜向和多键组合；上下或左右同时按下时对应方向取中立。窗口失焦、暂停、
+复位或退出时会释放游戏按钮，防止粘键。暂停时仍处理释放事件，窗口快捷键
+只在首次按下时触发，系统重复按键不会连续暂停或复位。
+
 模拟器和 Tkinter 在同一线程内运行，每次事件回调只推进有限时钟，
 一帧完成后再刷新图像；性能不足时会降低实际帧率。
 启动及运行日志写入 `logs/runtime-<时间戳>.log`；`--debug` 可额外记录 CPU 指令，
@@ -60,7 +74,7 @@ python main.py path/to/your-game.nes
 运行错误会停止时钟推进，在状态栏提示原因，详细信息见日志；R 可尝试复位。
 
 窗口模式从 ROM 的复位向量启动；nestest 的 `$C000` 自动验证仍使用
-`python -m tests.run_nestest`。当前不提供完整手柄输入，窗口启动不代表已通过 ROM 验证。
+`python -m tests.run_nestest`。2P 默认未连接；窗口启动不代表已通过 ROM 验证。
 
 ## 目录结构
 
@@ -72,6 +86,8 @@ RingNes/
 ├── ppu.py               # PPU 2C02
 ├── cartridge.py         # iNES 卡带加载
 ├── display.py           # Tkinter 帧缓冲显示
+├── controller.py        # NES 手柄按钮、锁存及串行协议
+├── keyboard.py          # 键盘事件映射、重复事件和焦点处理
 ├── sprite.py            # 画布像素数据
 ├── utils.py             # 枚举、像素和辅助类型
 ├── Mapper/              # Mapper 实现

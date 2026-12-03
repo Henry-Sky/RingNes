@@ -10,6 +10,7 @@ from datetime import datetime
 from bus import Bus
 from cartridge import Cartridge
 from display import Display
+from keyboard import KeyboardInput
 
 
 LOGGER = logging.getLogger(__name__)
@@ -36,6 +37,16 @@ class RingNES:
         self._frame_clocks = 0
         self._frame_started = 0.0
         self._closed = False
+        self.keyboard = KeyboardInput(self._set_buttons, self._handle_hotkey)
+
+    def _set_buttons(self, buttons):
+        controller = self.bus.controllers[0]
+        if controller is not None:
+            controller.set_buttons(buttons)
+
+    def _handle_hotkey(self, action):
+        {"pause": self.toggle_pause, "reset": self.reset,
+         "quit": self.close}[action]()
 
     def on_user_create(self):
         if not self.cart.ImageValid():
@@ -62,10 +73,8 @@ class RingNES:
             self.screen = Display(root, pixel_size=self.scale)
             root.title(f"RingNes - {self.rom_path.name}")
             root.protocol("WM_DELETE_WINDOW", self.close)
-            root.bind("<Escape>", self.close)
-            root.bind("<space>", self.toggle_pause)
-            root.bind("<r>", self.reset)
-            root.bind("<R>", self.reset)
+            self.keyboard.bind(root)
+            root.focus_set()
             self.running = True
             self._frame_started = time.perf_counter()
             self._set_status()
@@ -79,7 +88,8 @@ class RingNES:
     def _set_status(self):
         state = "Paused" if self.paused else "Running"
         self.screen.set_status(
-            f"{state} | Space: pause/resume | R: reset | Esc: quit")
+            f"{state} | Arrows: move | Z: A | X: B | Enter: Start | "
+            "Right Shift: Select | Space: pause | R: reset | Esc: quit")
 
     def _tick(self):
         self._after_id = None
@@ -110,6 +120,7 @@ class RingNES:
         except Exception as error:
             self.exit_code = 1
             self.running = False
+            self.keyboard.set_enabled(False)
             LOGGER.exception("Emulation failed")
             self.screen.set_status(f"Emulation stopped: {error}. See runtime log.")
             return
@@ -118,11 +129,14 @@ class RingNES:
     def toggle_pause(self, event=None):
         if self.running:
             self.paused = not self.paused
+            self.keyboard.set_enabled(not self.paused)
             self._frame_started = time.perf_counter()
             self._set_status()
 
     def reset(self, event=None):
+        self.keyboard.clear_buttons()
         self.bus.reset()
+        self.keyboard.set_enabled(not self.paused)
         self._frame_clocks = 0
         self._frame_started = time.perf_counter()
         self.exit_code = 0
@@ -134,6 +148,8 @@ class RingNES:
 
     def stop(self):
         self.running = False
+        self.keyboard.enabled = False
+        self.keyboard.release_all()
         if self._after_id is not None:
             self.root.after_cancel(self._after_id)
             self._after_id = None

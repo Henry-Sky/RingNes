@@ -19,7 +19,8 @@ class Display:
         self.scaled_image = self.image
         self._image_item = self.canvas.create_image(
             0, 0, anchor="nw", image=self.scaled_image)
-        self.status = tk_module.Label(root, anchor="w")
+        self.status = tk_module.Label(
+            root, anchor="w", justify="left", wraplength=width * pixel_size)
         self.status.pack(fill="x")
 
     def draw_frame(self, frame):

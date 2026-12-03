@@ -12,6 +12,9 @@ python -m unittest discover -s tests -v
 - `test_cpu_width.py`：寄存器立即回绕、ALU 进位/借位/有符号溢出、栈和地址跨界。
 - `test_bus.py`：RAM 端点和镜像、总线位宽、DMA 的 256 字节传输及结束回绕。
 - `test_bus_irq.py`：IRQ 指令边界、屏蔽/DMA 保持、NMI 优先、RTI 重入及中断源确认。
+- `test_controller.py`：全部 256 种状态、strobe 边沿、冻结报告、尾部 1 和调试读取。
+- `test_bus_controller.py`：双端口、未连接状态、CPU 数据总线锁存和实际 CPU 读取程序。
+- `test_keyboard.py`：默认映射、系统重复事件、组合键、失焦、暂停和复位。
 - `test_ppu.py`：15 位滚动寄存器、14 位显存总线、8 位 OAM、移位器和调色板。
 - `test_cartridge.py`：用临时生成的 iNES 数据验证 CHR RAM 和卡带读写边界。
 - `test_nestest_runner.py`：验证完整执行工具的通过、失败和超时判定。
@@ -127,3 +130,36 @@ CPU 复位也置位 I，避免在初始化完成前响应已保持的 IRQ。
 NROM `$8000-$FFFF` 的写入由 Mapper 000 消费并忽略，返回既有的 `$FFFFFFFF`
 内部处理标记，让 Cartridge 不改写 PRG 存储。测试覆盖 NROM-128 镜像和
 NROM-256 两银行、区域端点、总线 16 位地址截断，以及 CHR RAM 仍可写。
+
+## 手柄输入
+
+`controller.py` 模拟 NES 标准手柄，`keyboard.py` 将 Tk 键盘事件映射成按钮。
+游戏通过 Bus 的 `$4016/$4017` 读取手柄，与 Tkinter 解耦。协议依据
+[Standard controller](https://www.nesdev.org/wiki/Standard_controller) 和
+[Controller reading](https://www.nesdev.org/wiki/Controller_reading)。
+
+目标输入硬件为 NES-001：端口 D0 为串行数据，未接外围设备的 D1-D4 返回 0，
+D5-D7 保留 CPU 数据总线锁存。真实 CPU 执行 `LDA $4016` 时，操作数的高字节
+`$40` 会先进入总线锁存，因此通常得到 `$40/$41`；未硬编码此常量。
+普通 CPU 读写更新锁存，调试读取不更新，也不推进手柄报告。
+`$4017` 写入不控制 2P strobe，该写端口保留给后续 APU 实现。
+
+默认 1P 已连接、2P 未连接；核心支持为 `bus.controllers[1]` 安装第二个
+`StandardController`，当前没有 2P 键盘映射或 USB 设备支持。
+复位初始化串行接口，保留核心的实时物理状态；窗口复位会先清除键盘状态。
+锁存后的报告在下一次 strobe 前保持稳定，不随键盘释放事件被改写。
+
+键盘层记录物理键，兼容 Shift 导致释放时 keysym 改变；释放延迟到 idle，
+以便取消系统自动重复生成的释放/按下对。游戏状态清理保留仍按住的窗口快捷键，
+防止按住 Space/R 时反复暂停或复位。失焦仅在焦点离开顶层窗口后清空，
+窗口内部控件间焦点切换不会清空手柄状态。
+
+```bash
+uv run python -m unittest tests.test_controller tests.test_bus_controller tests.test_keyboard tests.test_main -v
+```
+
+CPU 集成测试在临时目录生成合法的 NROM iNES 数据，经复位向量执行 strobe 和
+八位读取程序，将结果写入 RAM 校验；不提交二进制 ROM。
+真实 macOS Tkinter 窗口的八个默认键及端口序列也已验证，记录保存在
+`logs/controller-tk-smoke.json`。当前不模拟 NES-101/Famicom 的额外线路差异、
+DMC 读取冲突、连发和扩展控制器。
