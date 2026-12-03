@@ -11,6 +11,12 @@ class Mapper_004(Mapper):
     nIRQCounter = UnsignedRegister(8)
     nIRQReload = UnsignedRegister(8)
 
+    def irqState(self):
+        return self.bIRQActive
+
+    def irqClear(self):
+        self.bIRQActive = False
+
     def __init__(self, prgBanks: int, chrBanks: int):
         super().__init__(prgBanks, chrBanks)
         # The extent RAM address $0x6000 ~ $0x7FFF

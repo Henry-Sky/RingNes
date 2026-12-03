@@ -49,7 +49,7 @@ class Cpu6502(object):
         # Clock and Cycle
         self.__cycles = 0
         self.__clock = 0
-        # Instruction map
+        # INSTRUCTION map
         self.__lookup = self.__InitLookup()
         # Device
         self.__bus = None
@@ -73,7 +73,7 @@ class Cpu6502(object):
         self.x = 0x00
         self.y = 0x00
         self.stkp = 0xFD  # Stack: $0x0100 ~ $0x01FF (0x0100 + stkp)
-        self.status = (0x00 | FLAGS.U.value)
+        self.status = FLAGS.U.value | FLAGS.I.value
         # Clear helper variables
         self.__addr_rel = 0x0000
         self.__addr_abs = 0x0000
@@ -97,8 +97,9 @@ class Cpu6502(object):
             # Push the status data to the stack
             self.__SetFlag(FLAGS.B, False)
             self.__SetFlag(FLAGS.U, True)
-            self.__SetFlag(FLAGS.I, True)
+            # Stack the interrupted I state so RTI restores IRQ eligibility.
             self.__write(0x0100 + self.stkp, self.status)
+            self.__SetFlag(FLAGS.I, True)
             self.stkp -= 1
             # Get new program counter
             self.__addr_abs = 0xFFFE
@@ -120,8 +121,8 @@ class Cpu6502(object):
         # update flag
         self.__SetFlag(FLAGS.B, False)
         self.__SetFlag(FLAGS.U, True)
-        self.__SetFlag(FLAGS.I, True)
         self.__write(0x0100 + self.stkp, self.status)
+        self.__SetFlag(FLAGS.I, True)
         self.stkp -= 1
         # Set new pc
         self.__addr_abs = 0xFFFA
@@ -152,7 +153,7 @@ class Cpu6502(object):
         self.__cycles -= 1
 
     def complete(self) -> bool:
-        """Completes the Instruction and return true"""
+        """Completes the INSTRUCTION and return true"""
         return self.__cycles == 0
 
     def connectBus(self, n):

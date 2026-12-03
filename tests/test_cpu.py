@@ -35,13 +35,14 @@ class CpuTests(unittest.TestCase):
                     if self.cpu.complete():
                         break
                 else:
-                    self.fail("Instruction did not finish within 20 CPU clocks")
+                    self.fail("INSTRUCTION did not finish within 20 CPU clocks")
 
     def test_reset_reads_little_endian_vector(self):
         self.bus.memory[0xFFFC:0xFFFE] = bytes([0x34, 0x82])
         self.cpu.reset()
         self.assertEqual(self.cpu.pc, 0x8234)
         self.assertEqual(self.cpu.stkp, 0xFD)
+        self.assertTrue(self.cpu.status & FLAGS.I.value)
 
     def test_lda_updates_zero_and_negative_flags(self):
         for value, zero, negative in [(0, True, False), (0x80, False, True),

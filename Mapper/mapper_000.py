@@ -20,8 +20,9 @@ class Mapper_000(Mapper):
 
     def cpuMapWrite(self, addr: int, data: int) -> (bool, int):
         if 0x8000 <= addr <= 0xFFFF:
-            mapped_addr = addr & (0x00007FFF if self._nPRGBanks > 1 else 0x00003FFF)
-            return True, mapped_addr
+            # NROM has no PRG write registers. Consume and ignore ROM writes;
+            # the sentinel tells Cartridge not to modify its PRG storage.
+            return True, 0xFFFFFFFF
         else:
             return False, addr
 

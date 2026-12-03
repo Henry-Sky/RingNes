@@ -30,7 +30,8 @@ class Mapper(object):
         else return false and origin address
 
         :param addr: address cpu request, data
-        :return: true, mapped address
+        :return: handled, mapped address; 0xFFFFFFFF means handled internally
+            with no write to Cartridge's PRG storage (RAM/register/ignored ROM).
         """
         pass
 

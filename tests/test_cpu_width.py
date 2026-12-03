@@ -207,6 +207,32 @@ class CpuWidthTests(unittest.TestCase):
                          [0x100, 0x1FF, 0x1FE])
         self.assertEqual(self.cpu.stkp, 0xFD)
 
+    def test_irq_and_nmi_stack_the_original_interrupt_mask(self):
+        for method in ("irq", "nmi"):
+            for masked in (False, True):
+                with self.subTest(method=method, masked=masked):
+                    bus = StrictBus()
+                    cpu = Cpu6502()
+                    cpu.connectBus(bus)
+                    cpu.pc, cpu.stkp = 0x4567, 0xFD
+                    original = 0x79 | (FLAGS.I.value if masked else 0)
+                    cpu.status = original
+                    bus.memory[0xFFFA:0xFFFC] = bytes([0x34, 0x12])
+                    bus.memory[0xFFFE:] = bytes([0x78, 0x56])
+                    getattr(cpu, method)()
+                    if method == "irq" and masked:
+                        self.assertEqual(bus.writes, [])
+                        self.assertEqual((cpu.pc, cpu.stkp), (0x4567, 0xFD))
+                        self.assertEqual(cpu.status, original)
+                    else:
+                        self.assertEqual(bus.memory[0x1FD:0x1FF],
+                                         bytes([0x45, 0]))
+                        self.assertEqual(bus.memory[0x1FC], 0x67)
+                        self.assertEqual(bus.memory[0x1FB], original & ~0x10)
+                        self.assertTrue(cpu.status & FLAGS.I.value)
+                        self.assertEqual(cpu.pc,
+                                         0x5678 if method == "irq" else 0x1234)
+
     def test_brk_pushes_wrapped_return_address(self):
         self.cpu.stkp = 0
         self.bus.memory[0xFFFE] = 0x34

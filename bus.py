@@ -147,13 +147,16 @@ class Bus:
             else:
                 # Latch edges during instructions/DMA; service at the next
                 # CPU instruction boundary rather than interrupting mid-cycle.
-                if self.__nmi_pending and self.cpu.complete():
-                    self.cpu.nmi()
-                    self.__nmi_pending = False
+                if self.cpu.complete():
+                    if self.__nmi_pending:
+                        self.cpu.nmi()
+                        self.__nmi_pending = False
+                    elif (self.__cart is not None
+                          and self.__cart.GetMapper().irqState()):
+                        # IRQ is a level, not an edge latch. The source keeps
+                        # it asserted through masking/DMA/NMI and acknowledges
+                        # it via its own register writes, never CPU entry.
+                        self.cpu.irq()
                 self.cpu.clock()
-
-        if self.__cart is not None and self.__cart.GetMapper().irqState():
-            self.__cart.GetMapper().irqClear()
-            self.cpu.irq()
 
         self.__nSystemClockCounter += 1

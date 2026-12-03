@@ -32,12 +32,25 @@ class Mapper000Tests(unittest.TestCase):
         for banks, offset in ((1, 0x3FFF), (2, 0x7FFF)):
             mapper = Mapper_000(banks, 0)
             self.assertEqual(mapper.cpuMapRead(0xFFFF), (True, offset, 0))
-            self.assertEqual(mapper.cpuMapWrite(0xFFFF, 0), (True, offset))
+            self.assertEqual(mapper.cpuMapWrite(0xFFFF, 0), (True, 0xFFFFFFFF))
             self.assertEqual(mapper.ppuMapRead(0x1FFF), (True, 0x1FFF))
             self.assertEqual(mapper.ppuMapWrite(0x1FFF, 0), (True, 0x1FFF))
 
 
 class MapperWidthTests(unittest.TestCase):
+    def test_mmc3_irq_level_remains_until_source_acknowledges(self):
+        mapper = Mapper_004(8, 1)
+        mapper.bIRQActive = True
+        self.assertTrue(mapper.irqState())
+        self.assertTrue(mapper.irqState())
+        mapper.cpuMapWrite(0xE000, 0)
+        self.assertFalse(mapper.irqState())
+        mapper.cpuMapWrite(0xE001, 0)
+        self.assertFalse(mapper.irqState())
+        mapper.bIRQActive = True
+        mapper.irqClear()
+        self.assertFalse(mapper.irqState())
+
     def test_mapper_two_bank_endpoints(self):
         mapper = Mapper_002(4, 0)
         mapper.nPRGBankSelectLo = 1

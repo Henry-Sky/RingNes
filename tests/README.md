@@ -11,6 +11,7 @@ python -m unittest discover -s tests -v
 - `test_roms.py`：可选的 nestest 卡带加载和完整 8991 条指令回归；缺少资源时跳过。
 - `test_cpu_width.py`：寄存器立即回绕、ALU 进位/借位/有符号溢出、栈和地址跨界。
 - `test_bus.py`：RAM 端点和镜像、总线位宽、DMA 的 256 字节传输及结束回绕。
+- `test_bus_irq.py`：IRQ 指令边界、屏蔽/DMA 保持、NMI 优先、RTI 重入及中断源确认。
 - `test_ppu.py`：15 位滚动寄存器、14 位显存总线、8 位 OAM、移位器和调色板。
 - `test_cartridge.py`：用临时生成的 iNES 数据验证 CHR RAM 和卡带读写边界。
 - `test_nestest_runner.py`：验证完整执行工具的通过、失败和超时判定。
@@ -107,3 +108,22 @@ ADC、SBC、RRA、ISC 共用保留完整中间结果的二进制加法逻辑。
 未实现的操作码现在会报告操作码及其地址，不再静默作为空操作继续执行。
 其他未覆盖的非官方指令及 JAM/KIL 仍未实现；当前验证针对指令边界的状态和
 周期总数，不验证逐周期总线访问、dummy read/write、PPU/APU 时序或完整游戏兼容性。
+
+## IRQ 与 NROM 写保护
+
+IRQ 按 [NESdev IRQ 说明](https://www.nesdev.org/wiki/IRQ) 作为电平输入：
+总线仅在非 DMA 的 CPU 指令边界检查 Mapper IRQ，NMI 优先。
+CPU 屏蔽 IRQ 时继续执行指令，中断源保持其请求；总线不会调用 `irqClear()`，
+也不会在 CPU 接受 IRQ 时自动清除来源。中断处理程序需写入中断源的确认寄存器。
+来源撤销后不会留下人为锁存的 IRQ，未确认且保持有效的 IRQ 可在 RTI 后再次进入。
+IRQ/NMI 入栈保存修改前的 I 位，再置位 CPU 的 I 位，以便 RTI 正确恢复屏蔽状态。
+CPU 复位也置位 I，避免在初始化完成前响应已保持的 IRQ。
+
+测试使用临时生成的 NROM 数据和一个测试专用 IRQ Mapper：实际执行 CPU 指令，
+通过 `$8000` 写入模拟来源确认，不依赖商业 ROM。MMC3 的 IRQ 状态接口现在返回
+其 active 字段，`$E000` 写入仍由 Mapper 自身撤销请求；其完整 A12/计数器逻辑
+仍不在此项修复范围内。CLI/SEI/PLP 的硬件采样延迟等精细行为需后续逐周期验证。
+
+NROM `$8000-$FFFF` 的写入由 Mapper 000 消费并忽略，返回既有的 `$FFFFFFFF`
+内部处理标记，让 Cartridge 不改写 PRG 存储。测试覆盖 NROM-128 镜像和
+NROM-256 两银行、区域端点、总线 16 位地址截断，以及 CHR RAM 仍可写。

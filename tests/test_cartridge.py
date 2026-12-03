@@ -5,9 +5,33 @@ import tempfile
 import unittest
 
 from cartridge import Cartridge
+from bus import Bus
 
 
 class CartridgeWidthTests(unittest.TestCase):
+    def test_nrom_prg_writes_are_consumed_without_modifying_rom(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "generated.nes"
+            for banks in (1, 2):
+                with self.subTest(banks=banks):
+                    header = b"NES\x1a" + bytes([banks, 0]) + bytes(10)
+                    prg = b"\x11" * 16384
+                    if banks == 2:
+                        prg += b"\x22" * 16384
+                    path.write_bytes(header + prg)
+                    cart = Cartridge(path)
+                    before = list(cart.vPRGMemory)
+                    bus = Bus()
+                    bus.insertCartridge(cart)
+                    for addr in (0x8000, 0xBFFF, 0xC000, 0xFFFF):
+                        original = cart.cpuRead(addr, True)[1]
+                        self.assertTrue(cart.cpuWrite(addr, original ^ 0xFF))
+                        bus.cpuWrite(addr + 0x10000, original ^ 0xFF)
+                        self.assertEqual(bus.cpuRead(addr, True), original)
+                    self.assertEqual(cart.vPRGMemory, before)
+                    self.assertTrue(cart.ppuWrite(0x1FFF, 0x5A))
+                    self.assertEqual(cart.ppuRead(0x1FFF), (True, 0x5A))
+
     def test_invalid_or_incomplete_roms_are_rejected(self):
         base = b"NES\x1a" + bytes([1, 1]) + bytes(10)
         cases = [
