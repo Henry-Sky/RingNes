@@ -3,6 +3,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+*.pyd
+
+# Native build outputs; keep only platform directory placeholders
+/compiled/**
+!/compiled/**/
+!/compiled/**/.gitkeep
 
 # Test, coverage and type-checker output
 .pytest_cache/

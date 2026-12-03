@@ -53,8 +53,15 @@ ROM 加载或核心运行错误显示在状态栏；R 可尝试复位，核心�
 | `controller.py` | 标准手柄锁存和串行读取协议 |
 | `registers.py`、`mirroring.py` | 固定位宽寄存器与显存镜像模式 |
 | `framebuffer.py`、`palette.py` | 像素、帧缓冲和 NES 默认调色板 |
+| `native/` | Cython `.pyx` 源文件及 `.pxd` 类型声明 |
+| `compiled/` | 按系统、架构和 Python ABI 隔离的本地编译产物，不提交 |
 | `tests/` | 标准库 unittest 测试、ROM 下载和验证工具 |
 | `Roms/`、`logs/` | 自动创建的本地资源、日志、截图和测试报告，不提交 |
+
+原生构建目录约定为 `compiled/<system>/<arch>/<python_abi>/`，系统使用
+`macos`、`linux` 或 `windows`，例如 `compiled/macos/arm64/cpython-310/`。
+macOS/Linux 扩展为 `.so`，Windows 为 `.pyd`；不同系统、架构或 ABI 的产物
+不得混用。当前仅建立目录约定，尚未接入 Cython 构建和运行后端。
 
 已覆盖 CPU 位宽和标志位、总线镜像、256 字节 DMA、IRQ 指令边界与 NMI 优先、
 NROM 写保护，以及 PPU 寄存器、读缓冲、镜像、精灵优先级和基本帧时序。
