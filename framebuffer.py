@@ -1,7 +1,16 @@
-from utils import Pixel
+"""Pixels and image buffers independent of NES hardware and Tkinter."""
 
 
-class Sprite(object):
+class Pixel:
+    def __init__(self, red: int, green: int, blue: int, alpha=0xff):
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+        self.n = self.red | (self.green << 8) | (self.blue << 16) | (self.alpha << 24)
+
+
+class FrameBuffer(object):
     def __init__(self, w: int, h: int):
         self.width = w
         self.height = h

@@ -10,7 +10,7 @@ from Mapper.mapper_001 import Mapper_001
 from Mapper.mapper_002 import Mapper_002
 from Mapper.mapper_003 import Mapper_003
 from Mapper.mapper_004 import Mapper_004
-from utils import MIRROR
+from mirroring import Mirroring
 
 
 LOGGER = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ class Cartridge(object):
 
         self.vPRGMemory = []
         self.vCHRMemory = []
-        self.hw_mirror = MIRROR.HORIZONTAL
+        self.hw_mirror = Mirroring.HORIZONTAL
         self.pMapper = None
 
         with open(path, 'rb') as f:
@@ -50,8 +50,8 @@ class Cartridge(object):
             self.vPRGMemory = list(f.read(self.nPRGBanks * 16384))
             self.vCHRMemory = (list(f.read(self.nCHRBanks * 8192))
                                if self.nCHRBanks else bytearray(8192))
-            self.hw_mirror = (MIRROR.VERTICAL if header[6] & 1
-                              else MIRROR.HORIZONTAL)
+            self.hw_mirror = (Mirroring.VERTICAL if header[6] & 1
+                              else Mirroring.HORIZONTAL)
             self.nMapperID = mapper_id
             mapper_types = {0: Mapper_000, 1: Mapper_001, 2: Mapper_002,
                             3: Mapper_003, 4: Mapper_004}
@@ -117,7 +117,7 @@ class Cartridge(object):
 
     def Mirror(self):
         m = self.pMapper.mirror()
-        if m == MIRROR.HARDWARE:
+        if m == Mirroring.HARDWARE:
             return self.hw_mirror
         else:
             return m

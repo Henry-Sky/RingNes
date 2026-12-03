@@ -76,7 +76,7 @@ python -m tests.run_nestest
 
 ## 位宽约定与审查结果
 
-寄存器通过 `utils.UnsignedRegister` 在每次赋值时截断，读出值仍是普通 `int`。
+寄存器通过 `registers.UnsignedRegister` 在每次赋值时截断，读出值仍是普通 `int`。
 硬件位宽依据 [CPU registers](https://www.nesdev.org/wiki/CPU_registers)、
 [PPU scrolling](https://www.nesdev.org/wiki/PPU_scrolling) 和
 [PPU registers](https://www.nesdev.org/wiki/PPU_registers)。

@@ -8,13 +8,14 @@ import unittest
 from unittest.mock import patch
 
 from Mapper.mapper import Mapper
-from ppu import Ppu2c02
-from utils import MIRROR, Pixel, TILE
+from ppu import OamEntry, Ppu2c02
+from mirroring import Mirroring
+from framebuffer import Pixel
 
 
 class StubCartridge:
     def __init__(self):
-        self.mirror = MIRROR.HORIZONTAL
+        self.mirror = Mirroring.HORIZONTAL
         self.mapper = Mapper(1, 0)
 
     def ppuRead(self, addr):
@@ -46,7 +47,7 @@ class PpuFixture(unittest.TestCase):
         self.ppu.sprite_count = sprites
         self.ppu.GetColourFromPaletteRam = lambda pal, pixel: Pixel(pal, pixel, 0)
         for index in range(sprites):
-            self.ppu.spriteScanline[index] = TILE(0, 0, index + 1, 0)
+            self.ppu.spriteScanline[index] = OamEntry(0, 0, index + 1, 0)
             # This dot shifts before sampling, so $40 becomes the visible $80.
             self.ppu.sprite_shifter_pattern_lo[index] = 0x40
             self.ppu.sprite_shifter_pattern_hi[index] = 0
@@ -102,12 +103,12 @@ class PpuBehaviorTests(PpuFixture):
         self.assertTrue(self.ppu.cpuRead(2, True) & 0x80)
 
     def test_one_screen_banks_are_distinct_and_all_tables_alias(self):
-        for mode, value in ((MIRROR.ONESCREEN_LO, 0x11),
-                            (MIRROR.ONESCREEN_HI, 0x22)):
+        for mode, value in ((Mirroring.ONESCREEN_LO, 0x11),
+                            (Mirroring.ONESCREEN_HI, 0x22)):
             self.cart.mirror = mode
             self.ppu.ppuWrite(0x2C55, value)
-        for mode, value in ((MIRROR.ONESCREEN_LO, 0x11),
-                            (MIRROR.ONESCREEN_HI, 0x22)):
+        for mode, value in ((Mirroring.ONESCREEN_LO, 0x11),
+                            (Mirroring.ONESCREEN_HI, 0x22)):
             self.cart.mirror = mode
             for base in (0x2000, 0x2400, 0x2800, 0x2C00, 0x3000):
                 self.assertEqual(self.ppu.ppuRead(base + 0x55), value)
@@ -168,7 +169,7 @@ class PpuBehaviorTests(PpuFixture):
 
 
     def test_vertical_nametable_mirrors(self):
-        self.cart.mirror = MIRROR.VERTICAL
+        self.cart.mirror = Mirroring.VERTICAL
         self.ppu.ppuWrite(0x2000, 0x12)
         self.ppu.ppuWrite(0x2400, 0x34)
         for addr, value in ((0x2000, 0x12), (0x2800, 0x12),
@@ -316,7 +317,7 @@ class PpuBehaviorTests(PpuFixture):
                                     (2, 0x80, 0x1035), (10, 0x80, 0x1025)):
             with self.subTest(row=row, flip=flip):
                 self.phase(20, 340)
-                self.ppu.spriteScanline[0] = TILE(20 - row, 3, flip, 0)
+                self.ppu.spriteScanline[0] = OamEntry(20 - row, 3, flip, 0)
                 with patch.object(self.ppu, "ppuRead", return_value=0) as read:
                     self.ppu.clock()
                 addresses = [call.args[0] for call in read.call_args_list]
@@ -392,12 +393,12 @@ class PpuRegressionTests(PpuFixture):
         self.assertEqual(self.ppu.cpuRead(4, False), 0xE3)
 
     def test_one_screen_low_maps_all_nametables(self):
-        self.cart.mirror = MIRROR.ONESCREEN_LO
+        self.cart.mirror = Mirroring.ONESCREEN_LO
         self.ppu.ppuWrite(0x2000, 0x5A)
         self.assertEqual(self.ppu.ppuRead(0x2C00), 0x5A)
 
     def test_one_screen_high_maps_all_nametables(self):
-        self.cart.mirror = MIRROR.ONESCREEN_HI
+        self.cart.mirror = Mirroring.ONESCREEN_HI
         self.ppu.ppuWrite(0x2400, 0x5A)
         self.assertEqual(self.ppu.ppuRead(0x2800), 0x5A)
 

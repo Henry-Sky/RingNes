@@ -3,7 +3,7 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-18
 """
 
-"""INSTRUCTION
+"""Instruction
 
 table ref: https://www.cnblogs.com/xiayong123/archive/2011/08/14/3717572.html
 
@@ -51,7 +51,7 @@ from cpu import Cpu6502
 from ppu import Ppu2c02
 from cartridge import Cartridge
 from controller import StandardController
-from utils import UnsignedRegister
+from registers import UnsignedRegister
 
 
 class Bus:

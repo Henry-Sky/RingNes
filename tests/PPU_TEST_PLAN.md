@@ -44,7 +44,7 @@ Name Table 和 CHR 内容。最新全套结果写入 `logs/unittest.log`，汇�
 | P2 | `ppu.py:541-543` | 奇数帧少一个时钟的总长度正确，但跳过位置放在可见行起点 | `odd_frame_skips_at_end_of_prerender`；在预渲染行末处理跳点 |
 | P2 | `ppu.py:211-230` | reset 没有清除 PPUCTRL/PPUMASK | `reset_clears_control_and_mask_registers`；补齐复位寄存器状态 |
 | P3 | `ppu.py:190` | 调试图案表把高位平面权重也算成 1 | `pattern_preview_high_plane_has_weight_two`；高位平面应左移一位 |
-| P3 | `ppu.py:119-120` | 两个调试图案表共享同一个 Sprite，渲染后一张会改写前一张 | `pattern_previews_have_independent_framebuffers`；分别创建帧缓冲 |
+| P3 | `ppu.py:119-120` | 两个调试图案表共享同一个 FrameBuffer，渲染后一张会改写前一张 | `pattern_previews_have_independent_framebuffers`；分别创建帧缓冲 |
 
 以上 15 项测试由 14 行问题组成，其中单屏镜像有两个独立用例。
 调试 Name Table 的共享对象问题也已一起修复并增加独立帧缓冲测试。

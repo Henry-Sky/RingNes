@@ -8,7 +8,7 @@ from unittest.mock import patch
 from bus import Bus
 from cartridge import Cartridge
 from Mapper.mapper_000 import Mapper_000
-from utils import FLAGS
+from cpu import Flags
 
 
 class IrqFixtureMapper(Mapper_000):
@@ -60,7 +60,7 @@ class BusIrqTests(unittest.TestCase):
         self.addCleanup(clock.stop)
         self.bus.reset()
         self.cpu_cycles(8)  # Consume reset's existing eight-cycle delay.
-        self.bus.cpu.status = FLAGS.U.value
+        self.bus.cpu.status = Flags.U.value
 
     def cpu_cycles(self, count=1):
         for _ in range(count * 3):
@@ -71,7 +71,7 @@ class BusIrqTests(unittest.TestCase):
             if self.bus.cpu.complete():
                 return
             self.cpu_cycles()
-        self.fail("INSTRUCTION did not complete")
+        self.fail("Instruction did not complete")
 
     def test_irq_waits_for_instruction_boundary_and_cpu_clock_slot(self):
         self.bus.clock()  # Begin LDA; its final cycle has not run.
@@ -91,14 +91,14 @@ class BusIrqTests(unittest.TestCase):
         self.assertEqual(self.mapper.clear_calls, 0)
 
     def test_masked_irq_remains_asserted_and_runs_after_unmasking(self):
-        self.bus.cpu.status |= FLAGS.I.value
+        self.bus.cpu.status |= Flags.I.value
         self.mapper.active = True
         self.cpu_cycles(6)
         self.assertEqual(self.bus.cpu.stkp, 0xFD)
         self.assertTrue(self.mapper.active)
         self.assertEqual(self.mapper.clear_calls, 0)
         self.finish_instruction()
-        self.bus.cpu.status &= ~FLAGS.I.value
+        self.bus.cpu.status &= ~Flags.I.value
         self.cpu_cycles()
         self.assertEqual(self.bus.cpu.pc, 0x8200)
         self.assertEqual(self.bus.cpu.stkp, 0xFA)
@@ -107,17 +107,17 @@ class BusIrqTests(unittest.TestCase):
         self.mapper.active = True
         self.bus.reset()
         self.cpu_cycles(12)
-        self.assertTrue(self.bus.cpu.status & FLAGS.I.value)
+        self.assertTrue(self.bus.cpu.status & Flags.I.value)
         self.assertEqual(self.bus.cpu.stkp, 0xFD)
         self.assertTrue(self.mapper.active)
         self.assertEqual(self.mapper.clear_calls, 0)
 
     def test_deasserted_irq_is_not_queued_after_unmasking(self):
-        self.bus.cpu.status |= FLAGS.I.value
+        self.bus.cpu.status |= Flags.I.value
         self.mapper.active = True
         self.cpu_cycles(2)  # LDA completes with IRQ masked.
         self.mapper.active = False
-        self.bus.cpu.status &= ~FLAGS.I.value
+        self.bus.cpu.status &= ~Flags.I.value
         self.cpu_cycles()
         self.assertEqual(self.bus.cpu.pc, 0x8003)  # Execute NOP, not IRQ.
         self.assertEqual(self.bus.cpu.stkp, 0xFD)
@@ -149,7 +149,7 @@ class BusIrqTests(unittest.TestCase):
         self.cpu_cycles()  # Execute NMI handler's RTI.
         self.finish_instruction()
         self.assertEqual(self.bus.cpu.pc, 0x8000)
-        self.assertFalse(self.bus.cpu.status & FLAGS.I.value)
+        self.assertFalse(self.bus.cpu.status & Flags.I.value)
         self.cpu_cycles()
         self.assertEqual(self.bus.cpu.pc, 0x8200)
 
@@ -157,7 +157,7 @@ class BusIrqTests(unittest.TestCase):
         self.mapper.active = True
         self.cpu_cycles()
         self.assertEqual(self.bus.cpuRead(0x1FB, True), 0x20)
-        self.assertTrue(self.bus.cpu.status & FLAGS.I.value)
+        self.assertTrue(self.bus.cpu.status & Flags.I.value)
         self.finish_instruction()
         self.cpu_cycles()  # RTI restores I=0 and the interrupted PC.
         self.finish_instruction()

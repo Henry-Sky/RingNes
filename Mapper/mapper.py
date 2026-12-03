@@ -2,7 +2,7 @@
 Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-18
 """
-from utils import MIRROR
+from mirroring import Mirroring
 
 
 class Mapper(object):
@@ -45,7 +45,7 @@ class Mapper(object):
         pass
 
     def mirror(self):
-        return MIRROR.HARDWARE
+        return Mirroring.HARDWARE
 
     def irqState(self):
         return False

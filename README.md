@@ -88,8 +88,10 @@ RingNes/
 ├── display.py           # Tkinter 帧缓冲显示
 ├── controller.py        # NES 手柄按钮、锁存及串行协议
 ├── keyboard.py          # 键盘事件映射、重复事件和焦点处理
-├── sprite.py            # 画布像素数据
-├── utils.py             # 枚举、像素和辅助类型
+├── framebuffer.py       # Pixel 像素与 FrameBuffer 帧缓冲
+├── palette.py           # NES 默认 64 色调色板
+├── registers.py         # 固定位宽硬件寄存器
+├── mirroring.py         # 显存镜像模式
 ├── Mapper/              # Mapper 实现
 ├── tests/               # unittest 测试、ROM 下载器和测试说明
 ├── Roms/                # 本地 ROM（不提交）

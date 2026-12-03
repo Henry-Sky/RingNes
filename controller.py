@@ -2,7 +2,7 @@
 
 from enum import IntFlag
 
-from utils import UnsignedRegister
+from registers import UnsignedRegister
 
 
 class Button(IntFlag):

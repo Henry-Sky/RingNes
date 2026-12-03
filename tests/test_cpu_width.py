@@ -4,8 +4,7 @@ import contextlib
 import io
 import unittest
 
-from cpu import Cpu6502
-from utils import FLAGS
+from cpu import Cpu6502, Flags
 
 
 class StrictBus:
@@ -64,13 +63,13 @@ class CpuWidthTests(unittest.TestCase):
         ):
             with self.subTest(opcode=opcode, initial=initial):
                 setattr(self.cpu, name, initial)
-                self.cpu.status = FLAGS.C.value | FLAGS.V.value
+                self.cpu.status = Flags.C.value | Flags.V.value
                 self.step([opcode])
                 self.assertEqual(getattr(self.cpu, name), result)
-                self.assertEqual(self.flag(FLAGS.Z), result == 0)
-                self.assertEqual(self.flag(FLAGS.N), result >= 128)
-                self.assertTrue(self.flag(FLAGS.C))
-                self.assertTrue(self.flag(FLAGS.V))
+                self.assertEqual(self.flag(Flags.Z), result == 0)
+                self.assertEqual(self.flag(Flags.N), result >= 128)
+                self.assertTrue(self.flag(Flags.C))
+                self.assertTrue(self.flag(Flags.V))
 
     def test_adc_and_sbc_keep_carry_borrow_and_signed_overflow(self):
         values = (0, 1, 0x7F, 0x80, 0xFE, 0xFF)
@@ -95,11 +94,11 @@ class CpuWidthTests(unittest.TestCase):
                                 expected_carry = total >= 0
                             result = total % 256
                             self.assertEqual(self.cpu.a, result)
-                            self.assertEqual(self.flag(FLAGS.C), expected_carry)
-                            self.assertEqual(self.flag(FLAGS.V),
+                            self.assertEqual(self.flag(Flags.C), expected_carry)
+                            self.assertEqual(self.flag(Flags.V),
                                              not -128 <= signed <= 127)
-                            self.assertEqual(self.flag(FLAGS.Z), result == 0)
-                            self.assertEqual(self.flag(FLAGS.N), result >= 128)
+                            self.assertEqual(self.flag(Flags.Z), result == 0)
+                            self.assertEqual(self.flag(Flags.N), result >= 128)
 
     def test_shift_and_rotate_preserve_outgoing_carry(self):
         # accumulator opcode, memory opcode, input, carry in, result, carry out
@@ -119,9 +118,9 @@ class CpuWidthTests(unittest.TestCase):
                     self.step([opcode] if opcode == acc else [opcode, 0x10])
                     actual = self.cpu.a if opcode == acc else self.bus.memory[0x10]
                     self.assertEqual(actual, result)
-                    self.assertEqual(self.flag(FLAGS.C), outgoing)
-                    self.assertEqual(self.flag(FLAGS.Z), result == 0)
-                    self.assertEqual(self.flag(FLAGS.N), result >= 128)
+                    self.assertEqual(self.flag(Flags.C), outgoing)
+                    self.assertEqual(self.flag(Flags.Z), result == 0)
+                    self.assertEqual(self.flag(Flags.N), result >= 128)
 
     def test_stack_push_and_pull_wrap_within_page_one(self):
         self.cpu.stkp = 0
@@ -215,7 +214,7 @@ class CpuWidthTests(unittest.TestCase):
                     cpu = Cpu6502()
                     cpu.connectBus(bus)
                     cpu.pc, cpu.stkp = 0x4567, 0xFD
-                    original = 0x79 | (FLAGS.I.value if masked else 0)
+                    original = 0x79 | (Flags.I.value if masked else 0)
                     cpu.status = original
                     bus.memory[0xFFFA:0xFFFC] = bytes([0x34, 0x12])
                     bus.memory[0xFFFE:] = bytes([0x78, 0x56])
@@ -229,7 +228,7 @@ class CpuWidthTests(unittest.TestCase):
                                          bytes([0x45, 0]))
                         self.assertEqual(bus.memory[0x1FC], 0x67)
                         self.assertEqual(bus.memory[0x1FB], original & ~0x10)
-                        self.assertTrue(cpu.status & FLAGS.I.value)
+                        self.assertTrue(cpu.status & Flags.I.value)
                         self.assertEqual(cpu.pc,
                                          0x5678 if method == "irq" else 0x1234)
 

@@ -4,8 +4,23 @@ Date: 2024-06-24
 """
 
 from cartridge import Cartridge
-from sprite import Sprite
-from utils import TILE, MIRROR, Pixel, PalInit, UnsignedRegister
+from framebuffer import FrameBuffer, Pixel
+from mirroring import Mirroring
+from palette import create_nes_palette
+from registers import UnsignedRegister
+
+
+class OamEntry:
+    y = UnsignedRegister(8)
+    id = UnsignedRegister(8)
+    attribute = UnsignedRegister(8)
+    x = UnsignedRegister(8)
+
+    def __init__(self, y: int, id: int, attr: int, x: int):
+        self.y = y
+        self.id = id
+        self.attribute = attr
+        self.x = x
 
 
 class Ppu2c02:
@@ -117,10 +132,10 @@ class Ppu2c02:
          
         """
 
-        self.palScreen = PalInit()
-        self.sprScreen = Sprite(256, 240)
-        self.sprNameTable = [Sprite(256, 240) for _ in range(2)]
-        self.sprPatternTable = [Sprite(128, 128) for _ in range(2)]
+        self.palScreen = create_nes_palette()
+        self.sprScreen = FrameBuffer(256, 240)
+        self.sprNameTable = [FrameBuffer(256, 240) for _ in range(2)]
+        self.sprPatternTable = [FrameBuffer(128, 128) for _ in range(2)]
 
         # 2KB = 2 * (960B[NameTable] + 64B[AttributeTable])
         self.__tblName = [bytearray(1024) for _ in range(2)]
@@ -141,9 +156,9 @@ class Ppu2c02:
 
         #  Foreground rendering
         self.oam_addr = 0x00
-        self.OAM = [TILE(0, 0, 0, 0) for _ in range(64)]
+        self.OAM = [OamEntry(0, 0, 0, 0) for _ in range(64)]
         self.sprite_count = 0
-        self.spriteScanline = [TILE(0, 0, 0, 0) for _ in range(8)]
+        self.spriteScanline = [OamEntry(0, 0, 0, 0) for _ in range(8)]
         self.sprite_shifter_pattern_lo = [0b0] * 8
         self.sprite_shifter_pattern_hi = [0b0] * 8
         self.bSpriteZEroHitPossible = False
@@ -158,7 +173,7 @@ class Ppu2c02:
     def GetPatternTable(self, i: int, palette: int):
         """
 
-        This function draw the CHR ROM for a given pattern table into a Sprite.
+        This function draw the CHR ROM for a given pattern table into a FrameBuffer.
         Pattern tables consist os 16 x 16 "tiles or characters"
 
         A tile consist of 8 x 8 pixels
@@ -337,15 +352,15 @@ class Ppu2c02:
 
     def __nametable_location(self, addr):
         """Resolve all four logical tables identically for reads and writes."""
-        mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
+        mirror = self.__cart.Mirror() if self.__cart else Mirroring.HORIZONTAL
         table = (addr & 0x0FFF) >> 10
-        if mirror == MIRROR.VERTICAL:
+        if mirror == Mirroring.VERTICAL:
             table &= 1
-        elif mirror == MIRROR.HORIZONTAL:
+        elif mirror == Mirroring.HORIZONTAL:
             table >>= 1
-        elif mirror == MIRROR.ONESCREEN_LO:
+        elif mirror == Mirroring.ONESCREEN_LO:
             table = 0
-        elif mirror == MIRROR.ONESCREEN_HI:
+        elif mirror == Mirroring.ONESCREEN_HI:
             table = 1
         else:
             raise NotImplementedError(f"Unsupported nametable mirror: {mirror}")
@@ -574,7 +589,7 @@ class Ppu2c02:
             # Foreground Rendering
 
             if self.__cycle == 257 and self.__scanline >= 0:
-                self.spriteScanline = [TILE(0xFF, 0xFF, 0xFF, 0xFF) for _ in range(8)]
+                self.spriteScanline = [OamEntry(0xFF, 0xFF, 0xFF, 0xFF) for _ in range(8)]
                 self.sprite_count = 0
                 for i in range(8):
                     self.sprite_shifter_pattern_lo[i] = 0
@@ -591,7 +606,7 @@ class Ppu2c02:
                             if nOAMEntry == 0:
                                 self.bSpriteZEroHitPossible = True
                             sprite = self.OAM[nOAMEntry]
-                            self.spriteScanline[self.sprite_count] = TILE(
+                            self.spriteScanline[self.sprite_count] = OamEntry(
                                 sprite.y, sprite.id, sprite.attribute, sprite.x)
                             self.sprite_count += 1
                         else:

@@ -4,7 +4,8 @@ Date: 2024-06-18
 """
 
 from Mapper.mapper import Mapper
-from utils import MIRROR, UnsignedRegister
+from mirroring import Mirroring
+from registers import UnsignedRegister
 
 
 class Mapper_004(Mapper):
@@ -25,7 +26,7 @@ class Mapper_004(Mapper):
         self.nTargetRegister = 0x00
         self.bPRGBankMode = False
         self.bCHRInversion = False
-        self.mirrormode = MIRROR.HORIZONTAL
+        self.mirrormode = Mirroring.HORIZONTAL
 
         self.pRegister = [0 for i in range(8)]
         self.pCHRBank = [0 for i in range(8)]
@@ -103,9 +104,9 @@ class Mapper_004(Mapper):
         elif 0xA000 <= addr <= 0xBFFF:
             if not addr & 0x0001:
                 if data & 0x01:
-                    self.mirrormode = MIRROR.HORIZONTAL
+                    self.mirrormode = Mirroring.HORIZONTAL
                 else:
-                    self.mirrormode = MIRROR.VERTICAL
+                    self.mirrormode = Mirroring.VERTICAL
             else:
                 # PRG Ram Protect
                 pass

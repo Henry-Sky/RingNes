@@ -4,14 +4,13 @@ import tempfile
 import unittest
 import zlib
 
-from sprite import Sprite
+from framebuffer import FrameBuffer, Pixel
 from tests.run_ppu_rom import write_frame_png
-from utils import Pixel
 
 
 class PpuCaptureTests(unittest.TestCase):
     def test_png_export_preserves_rgb_pixels_dimensions_and_chunk_checksums(self):
-        frame = Sprite(2, 1)
+        frame = FrameBuffer(2, 1)
         frame.SetPixel(0, 0, Pixel(255, 0, 0))
         frame.SetPixel(1, 0, Pixel(0, 128, 255))
         with tempfile.TemporaryDirectory() as directory:

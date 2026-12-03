@@ -2,15 +2,14 @@ import unittest
 from unittest.mock import Mock
 
 from display import Display
-from sprite import Sprite
-from utils import Pixel
+from framebuffer import FrameBuffer, Pixel
 
 
 class DisplayTests(unittest.TestCase):
     def test_frame_upload_uses_frame_stride_and_keeps_scaled_image(self):
         tk = Mock()
         display = Display(Mock(), width=2, height=2, pixel_size=3, tk_module=tk)
-        frame = Sprite(2, 2)
+        frame = FrameBuffer(2, 2)
         for index, color in enumerate((Pixel(255, 0, 0), Pixel(0, 255, 0),
                                        Pixel(0, 0, 255), Pixel(0, 0, 0))):
             frame.ColData[index] = color
@@ -26,4 +25,4 @@ class DisplayTests(unittest.TestCase):
     def test_wrong_frame_dimensions_are_rejected(self):
         display = Display(Mock(), width=2, height=2, tk_module=Mock())
         with self.assertRaisesRegex(ValueError, "dimensions"):
-            display.draw_frame(Sprite(3, 2))
+            display.draw_frame(FrameBuffer(3, 2))

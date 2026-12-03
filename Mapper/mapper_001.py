@@ -4,7 +4,8 @@ Date: 2024-06-18
 """
 
 from Mapper.mapper import Mapper
-from utils import MIRROR, UnsignedRegister
+from mirroring import Mirroring
+from registers import UnsignedRegister
 
 
 class Mapper_001(Mapper):
@@ -25,7 +26,7 @@ class Mapper_001(Mapper):
         self.nLoadRegisterCount = 0x00
         self.nControlRegister = 0x00
 
-        self.mirrormode = MIRROR.HORIZONTAL
+        self.mirrormode = Mirroring.HORIZONTAL
 
         self.vRAMStatic = [0 for i in range(32 * 1024)]
 
@@ -71,13 +72,13 @@ class Mapper_001(Mapper):
                         self.nControlRegister = self.nLoadRegister & 0x1F
                         flag = self.nControlRegister & 0x03
                         if flag == 0:
-                            self.mirrormode = MIRROR.ONESCREEN_LO
+                            self.mirrormode = Mirroring.ONESCREEN_LO
                         elif flag == 1:
-                            self.mirrormode = MIRROR.ONESCREEN_HI
+                            self.mirrormode = Mirroring.ONESCREEN_HI
                         elif flag == 2:
-                            self.mirrormode = MIRROR.VERTICAL
+                            self.mirrormode = Mirroring.VERTICAL
                         elif flag == 3:
-                            self.mirrormode = MIRROR.HORIZONTAL
+                            self.mirrormode = Mirroring.HORIZONTAL
                     elif nTargetRegister == 1:  # 0xA000 ~ 0xBFFF
                         if self.nControlRegister & 0b10000:
                             self.nCHRBankSelect4Lo = self.nLoadRegister & 0x1F
