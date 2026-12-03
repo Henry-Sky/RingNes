@@ -8,7 +8,7 @@ import urllib.request
 REVISION = "95d8f621ae55cee0d09b91519a8989ae0e64753b"
 BASE_URL = ("https://raw.githubusercontent.com/christopherpow/nes-test-roms/"
             f"{REVISION}/other")
-DESTINATION = Path(__file__).resolve().parents[1] / "Roms/tests/nestest"
+DESTINATION = Path(__file__).resolve().parents[1] / "Roms"
 SHA256 = {
     "nestest.nes": "f67d55fd6b3cf0bad1cc85f1df0d739c65b53e79cecb7fea8f77ec0eadab0004",
     "nestest.txt": "8291241ba9a0885b9a604a4685101a1473e22b3aa070bc828e3b8c342d7f71fb",

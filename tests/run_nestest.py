@@ -16,7 +16,7 @@ from cartridge import Cartridge
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ROM_DIRECTORY = ROOT / "Roms/tests/nestest"
+ROM_DIRECTORY = ROOT / "Roms"
 TRACE_PATTERN = re.compile(
     r"^([0-9A-F]{4})\s+.*?A:([0-9A-F]{2}) X:([0-9A-F]{2}) "
     r"Y:([0-9A-F]{2}) P:([0-9A-F]{2}) SP:([0-9A-F]{2}).*?CYC:(\d+)"

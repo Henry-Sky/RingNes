@@ -13,6 +13,9 @@ python -m tests.run_nestest
 
 其他测试或程序运行时也可将标准输出和错误输出重定向到此目录：
 
+`main.py` 和 `display.py` 会自动写入 `runtime-<时间戳>.log`。
+默认记录启动、复位、退出及错误，`--debug` 可记录逐指令 CPU 调试信息。
+
 ```bash
 python -m unittest discover -s tests -v > logs/unittest.log 2>&1
 python main.py path/to/game.nes > logs/runtime.log 2>&1

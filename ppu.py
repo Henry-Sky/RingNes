@@ -209,6 +209,9 @@ class Ppu2c02:
         self.__cart = cart
 
     def reset(self):
+        # Do not present a stale completed frame or deliver a pre-reset NMI.
+        self.frame_complete = False
+        self.nmi = False
         self.fine_x = 0x00
         self.address_latch = 0x00
         self.ppu_data_buffer = 0x00

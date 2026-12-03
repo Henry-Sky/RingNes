@@ -8,12 +8,15 @@ python -m unittest discover -s tests -v
 
 - `test_cpu.py`：复位向量、LDA 标志位、ADC 进位及零页索引回绕。
 - `test_mapper.py`：NROM PRG 镜像和 CHR RAM/ROM 写映射。
-- `test_roms.py`：可选的 nestest 卡带加载测试；缺少 ROM 时跳过。
+- `test_roms.py`：可选的 nestest 卡带加载和完整 8991 条指令回归；缺少资源时跳过。
 - `test_cpu_width.py`：寄存器立即回绕、ALU 进位/借位/有符号溢出、栈和地址跨界。
 - `test_bus.py`：RAM 端点和镜像、总线位宽、DMA 的 256 字节传输及结束回绕。
 - `test_ppu.py`：15 位滚动寄存器、14 位显存总线、8 位 OAM、移位器和调色板。
 - `test_cartridge.py`：用临时生成的 iNES 数据验证 CHR RAM 和卡带读写边界。
 - `test_nestest_runner.py`：验证完整执行工具的通过、失败和超时判定。
+- `test_main.py`：启动事件循环、分段推进、暂停/继续、复位、错误停止和关闭清理。
+- `test_display.py`：图像上传、缩放、帧尺寸校验；可在无 Tk 的环境中运行。
+- `test_unofficial_cpu.py`：80 个非官方操作码的长度、寻址、周期、写回和标志位。
 
 根目录的 `test.py` 是本地调试脚本，不属于本测试套件。
 
@@ -27,7 +30,8 @@ kevtris 的 nestest 验证 CPU。下载 ROM、原始说明及 Nintendulator 参�
 python -m tests.download_roms
 ```
 
-资源保存到 `Roms/tests/nestest/`，整个 `Roms/` 已被 Git 忽略。
+资源直接保存到 `Roms/`：`nestest.nes`、`nestest.txt` 和 `nestest.log`。
+整个 `Roms/` 已被 Git 忽略。
 下载器固定镜像版本并验证 SHA-256；已有文件校验通过时不重复联网。
 来源为 Nesdev 列出的
 [测试 ROM 镜像](https://github.com/christopherpow/nes-test-roms/tree/95d8f621ae55cee0d09b91519a8989ae0e64753b/other)。
@@ -55,7 +59,7 @@ python -m tests.run_nestest
 `logs/` 下按时间戳生成逐指令 `.trace.log`、原型输出 `.runtime.log` 和结果 `.json`。
 报告记录首个差异、匹配前缀长度、实际执行数量、停止原因和 ROM 结果码。
 可用 `--max-instructions` 调整上限，或通过 `--log-directory` 指定输出位置。
-单元测试和完整 ROM 验证独立运行；单元测试通过不代表 nestest 验证通过。
+资源齐全时，单元测试也会执行完整 ROM 回归；通过不包含被跳过的 ROM 测试。
 
 ## 位宽约定与审查结果
 
@@ -77,7 +81,21 @@ PLP/RTI 状态恢复、BRK 返回地址、RAM/Mapper 端点、DMA 回绕、PPU �
 调色板镜像、OAM 字节寻址及 CHR RAM 写入。生成的测试夹具均为临时数据，
 不向仓库加入二进制 ROM。
 
-完整 nestest 的连续匹配已从 103 条提高到 5004 条；第 5005 条首次差异源于
-`$C6BD` 的非官方 NOP `$04` 被指令表按隐含寻址执行，未读取操作数字节。
-非官方操作码仍有占位实现，完整 ROM 尚未通过。PPU 完整渲染、APU、未完成的
-Mapper 功能和其他时序兼容性不由本轮位宽审查保证。
+完整 nestest 已通过：8991 条指令边界的 PC、A、X、Y、P、SP、CPU 周期
+全部一致，最外层 RTS 正常返回 `$0001`，`$0002/$0003` 均为零。
+
+## 非官方指令兼容性
+
+依据 [NESdev 非官方指令表](https://www.nesdev.org/wiki/CPU_unofficial_opcodes)
+补齐 nestest 覆盖的 80 个编码：27 个非官方 NOP、6 个 LAX、4 个 SAX、
+SLO/RLA/SRE/RRA/DCP/ISC 各 7 个，以及 `$EB` 的立即数 SBC 别名。
+`ISC` 在参考日志中写作 `ISB`。
+
+NOP 按实际寻址模式读取操作数，绝对 X 索引跨页时增加周期；LAX 的索引读取
+同样处理跨页周期。六组读改写组合指令使用固定总周期，写回修改值后直接进行
+ALU 运算，避免再次读取内存映射寄存器。RRA 将旋转产生的进位传入 ADC；
+ADC、SBC、RRA、ISC 共用保留完整中间结果的二进制加法逻辑。
+
+未实现的操作码现在会报告操作码及其地址，不再静默作为空操作继续执行。
+其他未覆盖的非官方指令及 JAM/KIL 仍未实现；当前验证针对指令边界的状态和
+周期总数，不验证逐周期总线访问、dummy read/write、PPU/APU 时序或完整游戏兼容性。

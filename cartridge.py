@@ -3,13 +3,17 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-18
 """
 
-from Mapper.mapper import Mapper
+import logging
+
 from Mapper.mapper_000 import Mapper_000
 from Mapper.mapper_001 import Mapper_001
 from Mapper.mapper_002 import Mapper_002
 from Mapper.mapper_003 import Mapper_003
 from Mapper.mapper_004 import Mapper_004
 from utils import MIRROR
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 class Cartridge(object):
@@ -26,62 +30,36 @@ class Cartridge(object):
         self.pMapper = None
 
         with open(path, 'rb') as f:
-            name = str(f.read(4), encoding='utf-8')
-            prg_rom_chunks = int.from_bytes(f.read(1), byteorder='little')
-            chr_rom_chunks = int.from_bytes(f.read(1), byteorder='little')
-            mapper1 = int.from_bytes(f.read(1), byteorder='little')
-            mapper2 = int.from_bytes(f.read(1), byteorder='little')
-            prg_ram_size = int.from_bytes(f.read(1), byteorder='little')
-            tv_system1 = int.from_bytes(f.read(1), byteorder='little')
-            tv_system2 = int.from_bytes(f.read(1), byteorder='little')
-            unused = int.from_bytes(f.read(5), byteorder='little')
-            # Print Cartridge INFO
-            print(
-                "Cartridge Info:\n" +
-                "\tName: {}\n".format(name) +
-                "\tPRG Chunks: {}\n".format(prg_rom_chunks) +
-                "\tCHR Chunks: {}\n".format(chr_rom_chunks) +
-                "\tMapper1: {}\n".format(mapper1) +
-                "\tMapper2: {}\n".format(mapper2) +
-                "\tPRG RAM Size: {}\n".format(prg_ram_size) +
-                "\tTV System 1: {}\n".format(tv_system1) +
-                "\tTV System 2: {}\n".format(tv_system2) +
-                "\tUnused: {}\n".format(unused)
-            )
-
-            # File Type
-            nFileType = 2 if (mapper2 & 0x0C) == 0x08 else 1
-            # According to file type, set nPRG and nCHR
-            if nFileType == 1:
-                self.nPRGBanks = prg_rom_chunks
-                self.vPRGMemory = list(f.read(self.nPRGBanks * 16384))  # PRG SIZE = nPRG * 16KB
-                self.nCHRBanks = chr_rom_chunks
-                self.vCHRMemory = (list(f.read(self.nCHRBanks * 8192))
-                                   if self.nCHRBanks else bytearray(8192))
-            elif nFileType == 2:
-                pass
-
-            # mirror type
-            self.hw_mirror = MIRROR.VERTICAL if mapper1 & 0x01 > 0 else MIRROR.HORIZONTAL
-            # mapper selection
-            self.nMapperID = ((mapper2 >> 4) << 4) | (mapper1 >> 4)
-            if self.nMapperID == 0:
-                self.pMapper = Mapper_000(self.nPRGBanks, self.nCHRBanks)
-            elif self.nMapperID == 1:
-                self.pMapper = Mapper_001(self.nPRGBanks, self.nCHRBanks)
-            elif self.nMapperID == 2:
-                self.pMapper = Mapper_002(self.nPRGBanks, self.nCHRBanks)
-            elif self.nMapperID == 3:
-                self.pMapper = Mapper_003(self.nPRGBanks, self.nCHRBanks)
-            elif self.nMapperID == 4:
-                self.pMapper = Mapper_004(self.nPRGBanks, self.nCHRBanks)
-            else:
-                self.pMapper = Mapper(self.nPRGBanks, self.nCHRBanks)
-            print(
-                "SUMINFO:\nFileType: {}, MapperID: {},\n".format(nFileType, self.nMapperID) +
-                "PRG Banks: {}, CHR Banks: {},\nMirrorType: {}".format(self.nPRGBanks, self.nCHRBanks, self.hw_mirror)
-            )
+            header = f.read(16)
+            if len(header) != 16 or header[:4] != b"NES\x1a":
+                raise ValueError("Invalid iNES ROM: expected a 16-byte NES header")
+            if (header[7] & 0x0C) == 0x08:
+                raise ValueError("NES 2.0 ROMs are not supported")
+            mapper_id = (header[7] & 0xF0) | (header[6] >> 4)
+            if mapper_id not in (0, 1, 2, 3, 4):
+                raise ValueError(f"Unsupported mapper: {mapper_id}")
+            if header[4] == 0 or (mapper_id == 0 and header[4] not in (1, 2)):
+                raise ValueError("Invalid PRG bank count for this cartridge")
+            trainer_size = 512 if header[6] & 0x04 else 0
+            expected_size = (16 + trainer_size
+                             + header[4] * 16384 + header[5] * 8192)
+            if f.seek(0, 2) < expected_size:
+                raise ValueError("Truncated iNES ROM: missing trainer, PRG or CHR data")
+            f.seek(16 + trainer_size)
+            self.nPRGBanks, self.nCHRBanks = header[4], header[5]
+            self.vPRGMemory = list(f.read(self.nPRGBanks * 16384))
+            self.vCHRMemory = (list(f.read(self.nCHRBanks * 8192))
+                               if self.nCHRBanks else bytearray(8192))
+            self.hw_mirror = (MIRROR.VERTICAL if header[6] & 1
+                              else MIRROR.HORIZONTAL)
+            self.nMapperID = mapper_id
+            mapper_types = {0: Mapper_000, 1: Mapper_001, 2: Mapper_002,
+                            3: Mapper_003, 4: Mapper_004}
+            self.pMapper = mapper_types[mapper_id](self.nPRGBanks, self.nCHRBanks)
         self.bImageValid = True
+        LOGGER.info("Loaded %s: mapper=%d PRG=%d CHR=%d mirror=%s",
+                    path, self.nMapperID, self.nPRGBanks,
+                    self.nCHRBanks, self.hw_mirror.name)
 
     def ImageValid(self) -> bool:
         return self.bImageValid

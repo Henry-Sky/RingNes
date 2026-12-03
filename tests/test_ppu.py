@@ -17,6 +17,13 @@ class PpuWidthTests(unittest.TestCase):
             setattr(self.ppu, name, -1)
             self.assertEqual(getattr(self.ppu, name), 0x7FFF)
 
+    def test_reset_discards_pending_frame_and_nmi(self):
+        self.ppu.frame_complete = True
+        self.ppu.nmi = True
+        self.ppu.reset()
+        self.assertFalse(self.ppu.frame_complete)
+        self.assertFalse(self.ppu.nmi)
+
     def test_ppudata_increment_uses_control_bit_two(self):
         for control, increment in ((0, 1), (0x80, 1), (0x04, 32), (0x84, 32)):
             for reading in (False, True):

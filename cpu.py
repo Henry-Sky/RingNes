@@ -3,7 +3,12 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-23
 """
 
+import logging
+
 from utils import INSTRUCTION, FLAGS, UnsignedRegister
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 class Cpu6502(object):
@@ -138,13 +143,10 @@ class Cpu6502(object):
             self.__SetFlag(FLAGS.U, True)
 
 
-            print(
-                "CPU CLOCK INFO:\n" +
-                "OP: {} ADDR: {}, \nPC: {}, CYCLE: {}\n".format(
-                    self.__lookup[self.__opcode].opname,
-                    self.__lookup[self.__opcode].addrmode.__name__,
-                    hex(self.pc), self.__cycles)
-            )
+            LOGGER.debug("OP: %s ADDR: %s PC: %04X CYCLE: %d",
+                         self.__lookup[self.__opcode].opname,
+                         self.__lookup[self.__opcode].addrmode.__name__,
+                         self.pc, self.__cycles)
         # Update counter per clock
         self.__clock += 1
         self.__cycles -= 1
@@ -183,43 +185,43 @@ class Cpu6502(object):
             INSTRUCTION("BRK", self.__BRK, self.__IMP, 7),  # 0x00
             INSTRUCTION("ORA", self.__ORA, self.__IZX, 6),  # 0x01
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),  # 0x02
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),  # 0x03
-            INSTRUCTION("???", self.__NOP, self.__IMP, 3),
+            INSTRUCTION("SLO", self.__SLO, self.__IZX, 8),  # 0x03
+            INSTRUCTION("NOP", self.__NOP, self.__ZP0, 3),  # 0x04
             INSTRUCTION("ORA", self.__ORA, self.__ZP0, 3),
             INSTRUCTION("ASL", self.__ASL, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("SLO", self.__SLO, self.__ZP0, 5),  # 0x07
             INSTRUCTION("PHP", self.__PHP, self.__IMP, 3),
             INSTRUCTION("ORA", self.__ORA, self.__IMM, 2),
             INSTRUCTION("ASL", self.__ASL, self.__IMP, 2),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__ABS, 4),  # 0x0C
             INSTRUCTION("ORA", self.__ORA, self.__ABS, 4),
             INSTRUCTION("ASL", self.__ASL, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("SLO", self.__SLO, self.__ABS, 6),  # 0x0F
             INSTRUCTION("BPL", self.__BPL, self.__REL, 2),
             INSTRUCTION("ORA", self.__ORA, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("SLO", self.__SLO, self.__IZY, 8),  # 0x13
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0x14
             INSTRUCTION("ORA", self.__ORA, self.__ZPX, 4),
             INSTRUCTION("ASL", self.__ASL, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("SLO", self.__SLO, self.__ZPX, 6),  # 0x17
             INSTRUCTION("CLC", self.__CLC, self.__IMP, 2),
             INSTRUCTION("ORA", self.__ORA, self.__ABY, 4),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0x1A
+            INSTRUCTION("SLO", self.__SLO, self.__ABY, 7),  # 0x1B
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0x1C
             INSTRUCTION("ORA", self.__ORA, self.__ABX, 4),
             INSTRUCTION("ASL", self.__ASL, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
+            INSTRUCTION("SLO", self.__SLO, self.__ABX, 7),  # 0x1F
             INSTRUCTION("JSR", self.__JSR, self.__ABS, 6),
             INSTRUCTION("AND", self.__AND, self.__IZX, 6),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
+            INSTRUCTION("RLA", self.__RLA, self.__IZX, 8),  # 0x23
             INSTRUCTION("BIT", self.__BIT, self.__ZP0, 3),
             INSTRUCTION("AND", self.__AND, self.__ZP0, 3),
             INSTRUCTION("ROL", self.__ROL, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("RLA", self.__RLA, self.__ZP0, 5),  # 0x27
             INSTRUCTION("PLP", self.__PLP, self.__IMP, 4),
             INSTRUCTION("AND", self.__AND, self.__IMM, 2),
             INSTRUCTION("ROL", self.__ROL, self.__IMP, 2),
@@ -227,31 +229,31 @@ class Cpu6502(object):
             INSTRUCTION("BIT", self.__BIT, self.__ABS, 4),
             INSTRUCTION("AND", self.__AND, self.__ABS, 4),
             INSTRUCTION("ROL", self.__ROL, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("RLA", self.__RLA, self.__ABS, 6),  # 0x2F
             INSTRUCTION("BMI", self.__BMI, self.__REL, 2),
             INSTRUCTION("AND", self.__AND, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("RLA", self.__RLA, self.__IZY, 8),  # 0x33
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0x34
             INSTRUCTION("AND", self.__AND, self.__ZPX, 4),
             INSTRUCTION("ROL", self.__ROL, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("RLA", self.__RLA, self.__ZPX, 6),  # 0x37
             INSTRUCTION("SEC", self.__SEC, self.__IMP, 2),
             INSTRUCTION("AND", self.__AND, self.__ABY, 4),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0x3A
+            INSTRUCTION("RLA", self.__RLA, self.__ABY, 7),  # 0x3B
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0x3C
             INSTRUCTION("AND", self.__AND, self.__ABX, 4),
             INSTRUCTION("ROL", self.__ROL, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
+            INSTRUCTION("RLA", self.__RLA, self.__ABX, 7),  # 0x3F
             INSTRUCTION("RTI", self.__RTI, self.__IMP, 6),
             INSTRUCTION("EOR", self.__EOR, self.__IZX, 6),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 3),
+            INSTRUCTION("SRE", self.__SRE, self.__IZX, 8),  # 0x43
+            INSTRUCTION("NOP", self.__NOP, self.__ZP0, 3),  # 0x44
             INSTRUCTION("EOR", self.__EOR, self.__ZP0, 3),
             INSTRUCTION("LSR", self.__LSR, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("SRE", self.__SRE, self.__ZP0, 5),  # 0x47
             INSTRUCTION("PHA", self.__PHA, self.__IMP, 3),
             INSTRUCTION("EOR", self.__EOR, self.__IMM, 2),
             INSTRUCTION("LSR", self.__LSR, self.__IMP, 2),
@@ -259,31 +261,31 @@ class Cpu6502(object):
             INSTRUCTION("JMP", self.__JMP, self.__ABS, 3),
             INSTRUCTION("EOR", self.__EOR, self.__ABS, 4),
             INSTRUCTION("LSR", self.__LSR, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("SRE", self.__SRE, self.__ABS, 6),  # 0x4F
             INSTRUCTION("BVC", self.__BVC, self.__REL, 2),
             INSTRUCTION("EOR", self.__EOR, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("SRE", self.__SRE, self.__IZY, 8),  # 0x53
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0x54
             INSTRUCTION("EOR", self.__EOR, self.__ZPX, 4),
             INSTRUCTION("LSR", self.__LSR, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("SRE", self.__SRE, self.__ZPX, 6),  # 0x57
             INSTRUCTION("CLI", self.__CLI, self.__IMP, 2),
             INSTRUCTION("EOR", self.__EOR, self.__ABY, 4),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0x5A
+            INSTRUCTION("SRE", self.__SRE, self.__ABY, 7),  # 0x5B
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0x5C
             INSTRUCTION("EOR", self.__EOR, self.__ABX, 4),
             INSTRUCTION("LSR", self.__LSR, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
+            INSTRUCTION("SRE", self.__SRE, self.__ABX, 7),  # 0x5F
             INSTRUCTION("RTS", self.__RTS, self.__IMP, 6),
             INSTRUCTION("ADC", self.__ADC, self.__IZX, 6),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 3),
+            INSTRUCTION("RRA", self.__RRA, self.__IZX, 8),  # 0x63
+            INSTRUCTION("NOP", self.__NOP, self.__ZP0, 3),  # 0x64
             INSTRUCTION("ADC", self.__ADC, self.__ZP0, 3),
             INSTRUCTION("ROR", self.__ROR, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("RRA", self.__RRA, self.__ZP0, 5),  # 0x67
             INSTRUCTION("PLA", self.__PLA, self.__IMP, 4),
             INSTRUCTION("ADC", self.__ADC, self.__IMM, 2),
             INSTRUCTION("ROR", self.__ROR, self.__IMP, 2),
@@ -291,39 +293,39 @@ class Cpu6502(object):
             INSTRUCTION("JMP", self.__JMP, self.__IND, 5),
             INSTRUCTION("ADC", self.__ADC, self.__ABS, 4),
             INSTRUCTION("ROR", self.__ROR, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("RRA", self.__RRA, self.__ABS, 6),  # 0x6F
             INSTRUCTION("BVS", self.__BVS, self.__REL, 2),
             INSTRUCTION("ADC", self.__ADC, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("RRA", self.__RRA, self.__IZY, 8),  # 0x73
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0x74
             INSTRUCTION("ADC", self.__ADC, self.__ZPX, 4),
             INSTRUCTION("ROR", self.__ROR, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("RRA", self.__RRA, self.__ZPX, 6),  # 0x77
             INSTRUCTION("SEI", self.__SEI, self.__IMP, 2),
             INSTRUCTION("ADC", self.__ADC, self.__ABY, 4),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0x7A
+            INSTRUCTION("RRA", self.__RRA, self.__ABY, 7),  # 0x7B
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0x7C
             INSTRUCTION("ADC", self.__ADC, self.__ABX, 4),
             INSTRUCTION("ROR", self.__ROR, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
+            INSTRUCTION("RRA", self.__RRA, self.__ABX, 7),  # 0x7F
+            INSTRUCTION("NOP", self.__NOP, self.__IMM, 2),  # 0x80
             INSTRUCTION("STA", self.__STA, self.__IZX, 6),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("NOP", self.__NOP, self.__IMM, 2),  # 0x82
+            INSTRUCTION("SAX", self.__SAX, self.__IZX, 6),  # 0x83
             INSTRUCTION("STY", self.__STY, self.__ZP0, 3),
             INSTRUCTION("STA", self.__STA, self.__ZP0, 3),
             INSTRUCTION("STX", self.__STX, self.__ZP0, 3),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 3),
+            INSTRUCTION("SAX", self.__SAX, self.__ZP0, 3),  # 0x87
             INSTRUCTION("DEY", self.__DEY, self.__IMP, 2),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
+            INSTRUCTION("NOP", self.__NOP, self.__IMM, 2),  # 0x89
             INSTRUCTION("TXA", self.__TXA, self.__IMP, 2),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
             INSTRUCTION("STY", self.__STY, self.__ABS, 4),
             INSTRUCTION("STA", self.__STA, self.__ABS, 4),
             INSTRUCTION("STX", self.__STX, self.__ABS, 4),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 4),
+            INSTRUCTION("SAX", self.__SAX, self.__ABS, 4),  # 0x8F
             INSTRUCTION("BCC", self.__BCC, self.__REL, 2),
             INSTRUCTION("STA", self.__STA, self.__IZY, 6),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
@@ -331,7 +333,7 @@ class Cpu6502(object):
             INSTRUCTION("STY", self.__STY, self.__ZPX, 4),
             INSTRUCTION("STA", self.__STA, self.__ZPX, 4),
             INSTRUCTION("STX", self.__STX, self.__ZPY, 4),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 4),
+            INSTRUCTION("SAX", self.__SAX, self.__ZPY, 4),  # 0x97
             INSTRUCTION("TYA", self.__TYA, self.__IMP, 2),
             INSTRUCTION("STA", self.__STA, self.__ABY, 5),
             INSTRUCTION("TXS", self.__TXS, self.__IMP, 2),
@@ -343,11 +345,11 @@ class Cpu6502(object):
             INSTRUCTION("LDY", self.__LDY, self.__IMM, 2),
             INSTRUCTION("LDA", self.__LDA, self.__IZX, 6),
             INSTRUCTION("LDX", self.__LDX, self.__IMM, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("LAX", self.__LAX, self.__IZX, 6),  # 0xA3
             INSTRUCTION("LDY", self.__LDY, self.__ZP0, 3),
             INSTRUCTION("LDA", self.__LDA, self.__ZP0, 3),
             INSTRUCTION("LDX", self.__LDX, self.__ZP0, 3),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 3),
+            INSTRUCTION("LAX", self.__LAX, self.__ZP0, 3),  # 0xA7
             INSTRUCTION("TAY", self.__TAY, self.__IMP, 2),
             INSTRUCTION("LDA", self.__LDA, self.__IMM, 2),
             INSTRUCTION("TAX", self.__TAX, self.__IMP, 2),
@@ -355,15 +357,15 @@ class Cpu6502(object):
             INSTRUCTION("LDY", self.__LDY, self.__ABS, 4),
             INSTRUCTION("LDA", self.__LDA, self.__ABS, 4),
             INSTRUCTION("LDX", self.__LDX, self.__ABS, 4),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 4),
+            INSTRUCTION("LAX", self.__LAX, self.__ABS, 4),  # 0xAF
             INSTRUCTION("BCS", self.__BCS, self.__REL, 2),
             INSTRUCTION("LDA", self.__LDA, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("LAX", self.__LAX, self.__IZY, 5),  # 0xB3
             INSTRUCTION("LDY", self.__LDY, self.__ZPX, 4),
             INSTRUCTION("LDA", self.__LDA, self.__ZPX, 4),
             INSTRUCTION("LDX", self.__LDX, self.__ZPY, 4),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 4),
+            INSTRUCTION("LAX", self.__LAX, self.__ZPY, 4),  # 0xB7
             INSTRUCTION("CLV", self.__CLV, self.__IMP, 2),
             INSTRUCTION("LDA", self.__LDA, self.__ABY, 4),
             INSTRUCTION("TSX", self.__TSX, self.__IMP, 2),
@@ -371,15 +373,15 @@ class Cpu6502(object):
             INSTRUCTION("LDY", self.__LDY, self.__ABX, 4),
             INSTRUCTION("LDA", self.__LDA, self.__ABX, 4),
             INSTRUCTION("LDX", self.__LDX, self.__ABY, 4),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 4),
+            INSTRUCTION("LAX", self.__LAX, self.__ABY, 4),  # 0xBF
             INSTRUCTION("CPY", self.__CPY, self.__IMM, 2),
             INSTRUCTION("CMP", self.__CMP, self.__IZX, 6),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
+            INSTRUCTION("NOP", self.__NOP, self.__IMM, 2),  # 0xC2
+            INSTRUCTION("DCP", self.__DCP, self.__IZX, 8),  # 0xC3
             INSTRUCTION("CPY", self.__CPY, self.__ZP0, 3),
             INSTRUCTION("CMP", self.__CMP, self.__ZP0, 3),
             INSTRUCTION("DEC", self.__DEC, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("DCP", self.__DCP, self.__ZP0, 5),  # 0xC7
             INSTRUCTION("INY", self.__INY, self.__IMP, 2),
             INSTRUCTION("CMP", self.__CMP, self.__IMM, 2),
             INSTRUCTION("DEX", self.__DEX, self.__IMP, 2),
@@ -387,55 +389,55 @@ class Cpu6502(object):
             INSTRUCTION("CPY", self.__CPY, self.__ABS, 4),
             INSTRUCTION("CMP", self.__CMP, self.__ABS, 4),
             INSTRUCTION("DEC", self.__DEC, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("DCP", self.__DCP, self.__ABS, 6),  # 0xCF
             INSTRUCTION("BNE", self.__BNE, self.__REL, 2),
             INSTRUCTION("CMP", self.__CMP, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("DCP", self.__DCP, self.__IZY, 8),  # 0xD3
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0xD4
             INSTRUCTION("CMP", self.__CMP, self.__ZPX, 4),
             INSTRUCTION("DEC", self.__DEC, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("DCP", self.__DCP, self.__ZPX, 6),  # 0xD7
             INSTRUCTION("CLD", self.__CLD, self.__IMP, 2),
             INSTRUCTION("CMP", self.__CMP, self.__ABY, 4),
-            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0xDA
+            INSTRUCTION("DCP", self.__DCP, self.__ABY, 7),  # 0xDB
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0xDC
             INSTRUCTION("CMP", self.__CMP, self.__ABX, 4),
             INSTRUCTION("DEC", self.__DEC, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
+            INSTRUCTION("DCP", self.__DCP, self.__ABX, 7),  # 0xDF
             INSTRUCTION("CPX", self.__CPX, self.__IMM, 2),
             INSTRUCTION("SBC", self.__SBC, self.__IZX, 6),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
+            INSTRUCTION("NOP", self.__NOP, self.__IMM, 2),  # 0xE2
+            INSTRUCTION("ISC", self.__ISC, self.__IZX, 8),  # 0xE3
             INSTRUCTION("CPX", self.__CPX, self.__ZP0, 3),
             INSTRUCTION("SBC", self.__SBC, self.__ZP0, 3),
             INSTRUCTION("INC", self.__INC, self.__ZP0, 5),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 5),
+            INSTRUCTION("ISC", self.__ISC, self.__ZP0, 5),  # 0xE7
             INSTRUCTION("INX", self.__INX, self.__IMP, 2),
             INSTRUCTION("SBC", self.__SBC, self.__IMM, 2),
             INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 2),
+            INSTRUCTION("SBC", self.__SBC, self.__IMM, 2),  # 0xEB
             INSTRUCTION("CPX", self.__CPX, self.__ABS, 4),
             INSTRUCTION("SBC", self.__SBC, self.__ABS, 4),
             INSTRUCTION("INC", self.__INC, self.__ABS, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("ISC", self.__ISC, self.__ABS, 6),  # 0xEF
             INSTRUCTION("BEQ", self.__BEQ, self.__REL, 2),
             INSTRUCTION("SBC", self.__SBC, self.__IZY, 5),
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 8),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("ISC", self.__ISC, self.__IZY, 8),  # 0xF3
+            INSTRUCTION("NOP", self.__NOP, self.__ZPX, 4),  # 0xF4
             INSTRUCTION("SBC", self.__SBC, self.__ZPX, 4),
             INSTRUCTION("INC", self.__INC, self.__ZPX, 6),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 6),
+            INSTRUCTION("ISC", self.__ISC, self.__ZPX, 6),  # 0xF7
             INSTRUCTION("SED", self.__SED, self.__IMP, 2),
             INSTRUCTION("SBC", self.__SBC, self.__ABY, 4),
-            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7),
-            INSTRUCTION("???", self.__NOP, self.__IMP, 4),
+            INSTRUCTION("NOP", self.__NOP, self.__IMP, 2),  # 0xFA
+            INSTRUCTION("ISC", self.__ISC, self.__ABY, 7),  # 0xFB
+            INSTRUCTION("NOP", self.__NOP, self.__ABX, 4),  # 0xFC
             INSTRUCTION("SBC", self.__SBC, self.__ABX, 4),
             INSTRUCTION("INC", self.__INC, self.__ABX, 7),
-            INSTRUCTION("???", self.__XXX, self.__IMP, 7)
+            INSTRUCTION("ISC", self.__ISC, self.__ABX, 7),  # 0xFF
         ]
         return instruction_array
 
@@ -625,14 +627,22 @@ class Cpu6502(object):
         If overflow occurs the carry bit is set, this enables multiple byte addition to be performed.
         :return: 1 cycle
         """
-        self.__fetch()
-        self.__temp = self.a + self.__fetched + self.__GetFlag(FLAGS.C)
+        self.__add_with_carry(self.__fetch())
+        return 1
+
+    def __add_with_carry(self, value):
+        """Shared binary ALU; NES arithmetic ignores the decimal flag.
+
+        SBC/ISC complement their operand. RRA supplies the rotated byte and
+        the outgoing rotate carry, without reading its memory target twice.
+        """
+        self.__temp = self.a + value + self.__GetFlag(FLAGS.C)
         self.__SetFlag(FLAGS.C, self.__temp > 255)
         self.__SetFlag(FLAGS.Z, (self.__temp & 0x000000ff) == 0)
-        self.__SetFlag(FLAGS.V, ((~self.a ^ self.__fetched) & (self.a ^ self.__temp) & 0x00000080) > 0)
+        self.__SetFlag(FLAGS.V,
+                       (~(self.a ^ value) & (self.a ^ self.__temp) & 0x80) != 0)
         self.__SetFlag(FLAGS.N, (self.__temp & 0x00000080) > 0)
         self.a = self.__temp & 0x00ff
-        return 1
 
     def __AND(self) -> int:
         """AND - Logical AND:
@@ -651,14 +661,7 @@ class Cpu6502(object):
 
         :return:
         """
-        self.__fetch()
-        value = self.__fetched ^ 0x00FF
-        self.__temp = self.a + value + self.__GetFlag(FLAGS.C)
-        self.__SetFlag(FLAGS.C, self.__temp & 0x0000FF00 > 0)
-        self.__SetFlag(FLAGS.Z, self.__temp & 0x000000FF == 0)
-        self.__SetFlag(FLAGS.V, (self.__temp ^ self.a) & (self.__temp ^ value) & 0x00000080 > 0)
-        self.__SetFlag(FLAGS.N, (self.__temp & 0x00000080) > 0)
-        self.a = self.__temp & 0x000000FF
+        self.__add_with_carry(self.__fetch() ^ 0xFF)
         return 1
 
     def __ASL(self) -> int:
@@ -1077,10 +1080,11 @@ class Cpu6502(object):
          of the program counter to the next instruction.
         :return: 0 or 1 cycle
         """
-        if self.__opcode == 0xFC:
-            return 1
-        else:
-            return 0
+        # Operand-bearing NOPs still read their target. ABX variants also
+        # incur a page-crossing cycle, like other indexed read instructions.
+        if self.__lookup[self.__opcode].addrmode != self.__IMP:
+            self.__fetch()
+        return 1
 
     def __ORA(self) -> int:
         """Logical Inclusive OR:
@@ -1266,8 +1270,71 @@ class Cpu6502(object):
         self.__SetFlag(FLAGS.N, self.a & 0x80 > 0)
         return 0
 
-    def __XXX(self):
+    def __set_zn(self, value):
+        self.__SetFlag(FLAGS.Z, (value & 0xFF) == 0)
+        self.__SetFlag(FLAGS.N, bool(value & 0x80))
+
+    def __LAX(self):
+        self.a = self.x = self.__fetch()
+        self.__set_zn(self.a)
+        return 1  # Indexed reads add a cycle on page crossing.
+
+    def __SAX(self):
+        self.__write(self.__addr_abs, self.a & self.x)
         return 0
+
+    def __SLO(self):
+        value = self.__fetch()
+        self.__SetFlag(FLAGS.C, bool(value & 0x80))
+        value = (value << 1) & 0xFF
+        self.__write(self.__addr_abs, value)
+        self.a |= value
+        self.__set_zn(self.a)
+        return 0  # Composite RMW instructions have fixed cycle counts.
+
+    def __RLA(self):
+        original = self.__fetch()
+        value = ((original << 1) | self.__GetFlag(FLAGS.C)) & 0xFF
+        self.__SetFlag(FLAGS.C, bool(original & 0x80))
+        self.__write(self.__addr_abs, value)
+        self.a &= value
+        self.__set_zn(self.a)
+        return 0
+
+    def __SRE(self):
+        value = self.__fetch()
+        self.__SetFlag(FLAGS.C, bool(value & 1))
+        value >>= 1
+        self.__write(self.__addr_abs, value)
+        self.a ^= value
+        self.__set_zn(self.a)
+        return 0
+
+    def __RRA(self):
+        original = self.__fetch()
+        value = (original >> 1) | (self.__GetFlag(FLAGS.C) << 7)
+        self.__SetFlag(FLAGS.C, bool(original & 1))
+        self.__write(self.__addr_abs, value)
+        self.__add_with_carry(value)
+        return 0
+
+    def __DCP(self):
+        value = (self.__fetch() - 1) & 0xFF
+        self.__write(self.__addr_abs, value)
+        self.__SetFlag(FLAGS.C, self.a >= value)
+        self.__set_zn(self.a - value)
+        return 0
+
+    def __ISC(self):
+        value = (self.__fetch() + 1) & 0xFF
+        self.__write(self.__addr_abs, value)
+        self.__add_with_carry(value ^ 0xFF)
+        return 0
+
+    def __XXX(self):
+        raise NotImplementedError(
+            f"Unsupported CPU opcode ${self.__opcode:02X} "
+            f"at ${(self.pc - 1) & 0xFFFF:04X}")
 
     """disassembly function
     

@@ -4,7 +4,10 @@
 
 ## 项目状态
 
-当前处于原型和调试阶段。CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立，但启动入口、PPU 渲染时序、线程模型和测试体系仍在完善中。项目目前不能视为可运行商业游戏的完整模拟器。
+当前处于原型和调试阶段。主入口已接入 Tkinter 窗口及单线程时钟循环，
+CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立。CPU 已通过 nestest
+全部 8991 条指令的状态与周期对比。PPU 渲染时序、其他非官方 CPU 指令及
+部分 Mapper 仍在完善中，尚不具备完整游戏兼容性。
 
 详细目标和验收标准见 [REQUIREMENTS.md](REQUIREMENTS.md)。
 
@@ -33,32 +36,42 @@ source .venv/bin/activate       # Windows: .venv\\Scripts\\activate
 python -m pip install -r requirements.txt
 ```
 
-准备一个自己拥有使用权的 iNES ROM。ROM 文件和 `Rom/` 目录已被 `.gitignore` 排除，不应提交到仓库。
+准备一个自己拥有使用权的 iNES ROM。ROM 文件和 `Roms/` 目录已被 `.gitignore` 排除，不应提交到仓库。
 
-项目入口仍在开发中；启动调试显示时通过命令行传入 ROM 路径：
+启动窗口并自动运行 ROM：
 
 ```bash
-python display.py path/to/your-game.nes
+uv run main.py ./Roms/nestest.nes
 ```
 
-也可以运行无 GUI 的入口原型：
+也可使用已激活、支持 Tkinter 的 Python 环境：
 
 ```bash
 python main.py path/to/your-game.nes
 ```
 
-运行前请确保 ROM 已准备就绪，并且当前工作目录为项目根目录。
+`display.py` 是同一启动流程的兼容入口。默认按 2 倍显示，`--scale 1` 至
+`--scale 4` 可调整大小。空格暂停/继续，R 复位，Esc 或关闭窗口退出。
+
+模拟器和 Tkinter 在同一线程内运行，每次事件回调只推进有限时钟，
+一帧完成后再刷新图像；性能不足时会降低实际帧率。
+启动及运行日志写入 `logs/runtime-<时间戳>.log`；`--debug` 可额外记录 CPU 指令，
+默认不逐指令刷屏。无效 ROM、文件缺失或无法初始化 Tkinter 时会给出错误并退出。
+运行错误会停止时钟推进，在状态栏提示原因，详细信息见日志；R 可尝试复位。
+
+窗口模式从 ROM 的复位向量启动；nestest 的 `$C000` 自动验证仍使用
+`python -m tests.run_nestest`。当前不提供完整手柄输入，窗口启动不代表已通过 ROM 验证。
 
 ## 目录结构
 
 ```text
 RingNes/
-├── main.py              # 模拟器入口原型
+├── main.py              # 命令行入口和单线程事件循环
 ├── bus.py               # CPU/PPU/卡带总线
 ├── cpu.py               # 6502 CPU
 ├── ppu.py               # PPU 2C02
 ├── cartridge.py         # iNES 卡带加载
-├── display.py           # Tkinter 调试显示
+├── display.py           # Tkinter 帧缓冲显示
 ├── sprite.py            # 画布像素数据
 ├── utils.py             # 枚举、像素和辅助类型
 ├── Mapper/              # Mapper 实现
@@ -78,7 +91,8 @@ python -m tests.run_nestest                # 完整执行 CPU 测试并输出日
 ```
 
 测试使用标准库 `unittest`，详细覆盖范围和 ROM 来源见 [tests/README.md](tests/README.md)。
-ROM 缺失时跳过卡带加载测试。完整 CPU 验证独立运行，结果和日志写入 `logs/`；
+ROM 或参考日志缺失时跳过对应的 ROM 测试；资源齐全时，单元测试会自动执行
+完整 nestest 回归。也可独立运行完整 CPU 验证，将结果和日志写入 `logs/`；
 发现差异后继续执行至 ROM 返回或达到安全上限，通过时退出码为 0，失败为 1。
 
 ## 参考资料
