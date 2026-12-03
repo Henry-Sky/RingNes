@@ -9,10 +9,11 @@ RingNes 是一个仅使用 Python 标准库实现的 NES 模拟器原型。
 - `bus.py`：CPU、PPU、卡带之间的地址映射、时钟和 OAM DMA。
 - `cartridge.py`：iNES ROM 加载和 Mapper 选择。
 - `Mapper/`：各 Mapper 实现，如 `mapper_000.py`。
-- `display.py`：Tkinter 调试显示；`main.py`：模拟器入口原型。
+- `display.py`：主进程的 Tkinter 显示；`main.py`：入口和窗口生命周期。
+- `runtime.py`：spawn 核心进程、控制管道、共享按钮状态和 RGB 帧缓冲。
 - `registers.py`：共享的固定位宽硬件寄存器；`mirroring.py`：显存镜像模式。
 - `framebuffer.py`：像素类型和帧缓冲；`palette.py`：NES 默认 64 色调色板。
-- `REQUIREMENTS.md`：功能需求和开发路线；后续测试应放在 `tests/`。
+- `README.md`：运行、架构、范围、测试及开发路线的统一说明；测试放在 `tests/`。
 
 ROM 应放在本地 `Rom/` 或 `roms/` 目录中，不得提交到仓库。
 

@@ -51,7 +51,6 @@ Roms/
 
 # Local logs and scratch files
 logs/*
-!logs/README.md
 *.log
 *.tmp
 .tmp/

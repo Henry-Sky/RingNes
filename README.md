@@ -1,133 +1,113 @@
 # RingNes
 
-基于 Python 标准库实现的 NES 模拟器学习项目。
+仅使用 Python 标准库实现的 NES 模拟器学习项目，要求 Python 3.10+ 和 Tkinter。
+当前仍处于原型阶段：CPU 已通过 nestest 的 8991 条指令状态及周期对比，
+PPU 和部分 Mapper 尚未完整实现，暂不具备完整游戏兼容性。
 
-## 项目状态
+## 运行
 
-当前处于原型和调试阶段。主入口已接入 Tkinter 窗口及单线程时钟循环，
-CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立。CPU 已通过 nestest
-全部 8991 条指令的状态与周期对比。PPU 渲染时序、其他非官方 CPU 指令及
-部分 Mapper 仍在完善中，尚不具备完整游戏兼容性。
-
-详细目标和验收标准见 [REQUIREMENTS.md](REQUIREMENTS.md)。
-
-## 特性范围
-
-- 6502 CPU 基础指令、寄存器和中断逻辑
-- PPU 2C02 基础寄存器、VRAM、调色板、Name Table、Pattern Table 和 OAM 逻辑
-- CPU/PPU/卡带之间的系统总线及 OAM DMA 基础逻辑
-- iNES 卡带头、PRG/CHR 数据读取
-- Mapper 000、001、002、003、004 的实现或代码框架
-- Tkinter 调试显示原型
-- 标准 NES 手柄串行接口和 1P 键盘映射
-
-暂不支持 APU、USB 手柄与扩展输入设备、NES 2.0 和所有 Mapper 的完整兼容性。
-
-## 环境要求
-
-- Python 3.10+
-- Tkinter（部分 Linux 发行版需要单独安装系统包）
-- 无第三方 Python 依赖，依赖说明见 [requirements.txt](requirements.txt)
-
-## 快速开始
+使用支持 Tkinter 的 Python 环境：
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate       # Windows: .venv\\Scripts\\activate
-python -m pip install -r requirements.txt
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+python main.py path/to/game.nes
 ```
 
-准备一个自己拥有使用权的 iNES ROM。ROM 文件和 `Roms/` 目录已被 `.gitignore` 排除，不应提交到仓库。
+也可运行 `uv run main.py ./Roms/nestest.nes`。
+项目没有第三方 Python 依赖；Tkinter 需由 Python 安装环境提供。
+`display.py` 保留为兼容入口，`--scale 1` 至 `--scale 4` 调整显示倍率，默认 2 倍。
+ROM 请放在本地 `Roms/`，不得提交到仓库。
 
-启动窗口并自动运行 ROM：
-
-```bash
-uv run main.py ./Roms/nestest.nes
-```
-
-也可使用已激活、支持 Tkinter 的 Python 环境：
-
-```bash
-python main.py path/to/your-game.nes
-```
-
-`display.py` 是同一启动流程的兼容入口。默认按 2 倍显示，`--scale 1` 至
-`--scale 4` 可调整大小。空格暂停/继续，R 复位，Esc 或关闭窗口退出。
-
-默认连接 1P 标准手柄，窗口获得焦点后使用以下映射：
-
-| 键盘 | NES 按钮 |
+| 键盘 | 操作 |
 | --- | --- |
 | Z / X | A / B |
-| Enter（含数字键盘 Enter） | Start |
-| 右 Shift | Select |
-| 方向键 | 上 / 下 / 左 / 右 |
+| Enter（含数字键盘） / 右 Shift | Start / Select |
+| 方向键 | 移动 |
+| 空格 / R / Esc | 暂停或继续 / 复位 / 退出 |
 
-支持斜向和多键组合；上下或左右同时按下时对应方向取中立。窗口失焦、暂停、
-复位或退出时会释放游戏按钮，防止粘键。暂停时仍处理释放事件，窗口快捷键
-只在首次按下时触发，系统重复按键不会连续暂停或复位。
+默认连接 1P，2P 未连接。支持多键组合，相反方向同时按下时取中立；
+失焦、暂停、复位和退出时清除按钮，快捷键不随系统重复按键反复触发。
+ROM 加载或核心运行错误显示在状态栏；R 可尝试复位，核心退出后会重新启动。
+窗口初始化失败会在终端报错。关闭窗口会停止并回收核心进程。
 
-模拟器和 Tkinter 在同一线程内运行，每次事件回调只推进有限时钟，
-一帧完成后再刷新图像；性能不足时会降低实际帧率。
-启动及运行日志写入 `logs/runtime-<时间戳>.log`；`--debug` 可额外记录 CPU 指令，
-默认不逐指令刷屏。无效 ROM、文件缺失或无法初始化 Tkinter 时会给出错误并退出。
-运行错误会停止时钟推进，在状态栏提示原因，详细信息见日志；R 可尝试复位。
+运行日志自动写入 `logs/runtime-<时间戳>.log`，包含进程名称；
+`--debug` 额外记录 CPU 指令，可能显著降低速度并产生大量日志。
 
-窗口模式从 ROM 的复位向量启动；nestest 的 `$C000` 自动验证仍使用
-`python -m tests.run_nestest`。2P 默认未连接；窗口启动不代表已通过 ROM 验证。
+## 架构与范围
 
-## 目录结构
+窗口主进程只处理 Tkinter 显示、按键和控制命令。独立的 spawn 子进程
+连续推进 CPU、PPU 和 DMA，三者仍共享同一条模拟时钟。
+控制命令通过管道传递，按钮使用共享字节，最新完整 RGB 帧使用带锁的共享缓冲。
+窗口读取不到锁时跳过本轮，只显示新帧，不积压画面；复位确认前不读取旧帧。
+状态栏分别显示核心和显示 FPS，上限为 60 FPS，实际速度受核心计算能力限制。
 
-```text
-RingNes/
-├── main.py              # 命令行入口和单线程事件循环
-├── bus.py               # CPU/PPU/卡带总线
-├── cpu.py               # 6502 CPU
-├── ppu.py               # PPU 2C02
-├── cartridge.py         # iNES 卡带加载
-├── display.py           # Tkinter 帧缓冲显示
-├── controller.py        # NES 手柄按钮、锁存及串行协议
-├── keyboard.py          # 键盘事件映射、重复事件和焦点处理
-├── framebuffer.py       # Pixel 像素与 FrameBuffer 帧缓冲
-├── palette.py           # NES 默认 64 色调色板
-├── registers.py         # 固定位宽硬件寄存器
-├── mirroring.py         # 显存镜像模式
-├── Mapper/              # Mapper 实现
-├── tests/               # unittest 测试、ROM 下载器和测试说明
-├── Roms/                # 本地 ROM（不提交）
-├── logs/                # 本地测试和运行日志（内容不提交）
-├── REQUIREMENTS.md      # 项目需求与路线图
-└── requirements.txt     # Python 依赖声明
-```
+| 模块 | 职责 |
+| --- | --- |
+| `main.py`、`display.py`、`keyboard.py` | 入口、窗口生命周期、图像上传和键盘映射 |
+| `runtime.py` | 核心进程、控制通信、共享按钮及 RGB 帧 |
+| `cpu.py` | 6502 指令、寻址、标志位、Reset/IRQ/NMI |
+| `ppu.py` | PPU 寄存器、显存、背景和精灵渲染，输出 256×240 帧 |
+| `bus.py`、`cartridge.py` | 地址镜像、硬件时钟、OAM DMA、iNES 校验及卡带加载 |
+| `Mapper/` | Mapper 000、001、002、003、004 的实现或框架 |
+| `controller.py` | 标准手柄锁存和串行读取协议 |
+| `registers.py`、`mirroring.py` | 固定位宽寄存器与显存镜像模式 |
+| `framebuffer.py`、`palette.py` | 像素、帧缓冲和 NES 默认调色板 |
+| `tests/` | 标准库 unittest 测试、ROM 下载和验证工具 |
+| `Roms/`、`logs/` | 自动创建的本地资源、日志、截图和测试报告，不提交 |
+
+已覆盖 CPU 位宽和标志位、总线镜像、256 字节 DMA、IRQ 指令边界与 NMI 优先、
+NROM 写保护，以及 PPU 寄存器、读缓冲、镜像、精灵优先级和基本帧时序。
+`UnsignedRegister` 仅截断硬件存储；ALU 中间值保留进位，ROM 偏移和软件计数不截断。
+
+尚不支持 APU/声音、NES 2.0、磁盘系统、USB 手柄、2P 键盘映射、连发和扩展设备。
+Mapper 001–004 的部分映射及 IRQ 行为未完成，Mapper 066 未实现；
+其余非官方操作码和 JAM/KIL、逐周期 CPU 总线访问、中断采样延迟、精灵溢出硬件缺陷、
+VBlank/NMI 边界抑制、色彩强调和部分渲染期寄存器行为仍需完善。
 
 ## 测试
 
-```bash
-python -m tests.download_roms              # 下载并校验本地 nestest 资源
-python -m tests.download_roms --suite ppu  # 准备基础 PPU ROM
-python -m unittest discover -s tests -v    # 运行测试
-python -m tests.run_nestest                # 完整执行 CPU 测试并输出日志
-```
-
-测试使用标准库 `unittest`，详细覆盖范围和 ROM 来源见 [tests/README.md](tests/README.md)。
-临时脚本统一放在 `tests/scratch_*.py`，不纳入自动回归或 Git。
-ROM 或参考日志缺失时跳过对应的 ROM 测试；资源齐全时，单元测试会自动执行
-完整 nestest 回归。也可独立运行完整 CPU 验证，将结果和日志写入 `logs/`；
-发现差异后继续执行至 ROM 返回或达到安全上限，通过时退出码为 0，失败为 1。
-
-PPU 审查中的 15 项缺陷复现已全部转为通过的普通测试；三个基础 blargg PPU ROM
-已通过画面验收。分批修复、测试结果和剩余兼容性范围见
-[PPU 测试计划](tests/PPU_TEST_PLAN.md)。可通过以下命令运行并导出结果截图：
+在项目根目录运行：
 
 ```bash
+python -m unittest discover -s tests -v
+python -m tests.download_roms --suite all
+python -m tests.run_nestest
 python -m tests.run_ppu_rom Roms/ppu-palette_ram.nes --frames 60
 ```
 
-## 参考资料
+下载资源固定于 [nes-test-roms 版本 95d8f62](https://github.com/christopherpow/nes-test-roms/tree/95d8f621ae55cee0d09b91519a8989ae0e64753b)，
+校验 SHA-256 后保存到扁平的 `Roms/`。`--suite cpu` 或 `--suite ppu` 可单独下载。
+保留原作者说明 `nestest.txt` 和 `ppu-tests-readme.txt`，不随源码分发第三方 ROM。
+缺少 nestest 资源时，对应测试会跳过；资源齐全后自动执行完整 CPU 回归。
 
-- [olcNES](https://github.com/OneLoneCoder/olcNES)
-- [NESdev Wiki](https://www.nesdev.org/wiki/Nesdev_Wiki)
+| 验证 | 判定与边界 |
+| --- | --- |
+| CPU / nestest | 从 `$C000` 比对 8991 条指令的 PC、A/X/Y/P/SP 和周期，返回 `$0001` 且 `$0002/$0003` 为零；不验证 PPU/APU 时序 |
+| PPU 单元测试 | 寄存器、VRAM、OAM、精灵合成、NMI 与奇偶帧时序；已有缺陷由回归测试覆盖 |
+| 基础 PPU ROM | `ppu-palette_ram.nes`、`ppu-sprite_ram.nes`、`ppu-vram_access.nes` 已运行并按原作者说明确认画面 `$01` 通过 |
+| 进程及窗口 | 真实子进程执行生成的 NROM，验证按键改变画面、暂停、复位、异常恢复、管道断开和子进程回收；窗口逻辑另用 mock 测试 |
 
-## 许可证与 ROM 版权
+`run_nestest` 输出逐指令 trace、运行输出及 JSON 报告；退出码 0 表示通过，
+1 表示验证失败，2 表示输入错误。`--max-instructions` 可限制执行数量。
+`run_ppu_rom` 输出 PNG 和 JSON，退出码 0 **仅表示完成指定帧数**，仍需按原作者说明
+检查画面；旧 blargg PPU ROM 的成功码为画面上的 `1`，不使用 `$6000` 状态协议。
+日志和截图默认写入 `logs/`，两种验证工具均支持 `--log-directory`。
 
-本项目当前未声明正式开源许可证，使用、修改和分发前请先确认项目所有者的授权意图。NES ROM 不属于本项目内容；请仅使用自己拥有或获授权使用的 ROM。
+正式测试使用 `tests/test_*.py`；临时脚本使用被 Git 忽略的 `tests/scratch_*.py`。
+提交前检查语法并运行 `git diff --check`；修复缺陷时补充对应回归测试。
+
+## 后续计划
+
+1. 优化 PPU 热路径、寄存器访问和帧传递，在保持正确性的前提下提高实际 FPS。
+2. 补充 sprite hit、sprite overflow、ppu_vbl_nmi 等时序 ROM，完善逐周期行为。
+3. 完善现有 Mapper 的 CHR/PRG 映射和 MMC3 IRQ，再扩展 Mapper 066。
+4. 增加单步调试、APU 和更多输入设备，并进行整机回归。
+
+## 参考与版权
+
+参考 [NESdev Wiki](https://www.nesdev.org/wiki/Nesdev_Wiki)、
+[Emulator tests](https://www.nesdev.org/wiki/Emulator_tests) 和
+[olcNES](https://github.com/OneLoneCoder/olcNES)。
+项目尚未声明正式开源许可证，使用和分发前请确认所有者授权。
+仅使用自己拥有或获授权使用的 ROM；仓库不得提交 ROM、存档、日志、虚拟环境或凭据。
