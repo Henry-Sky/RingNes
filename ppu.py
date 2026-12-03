@@ -10,6 +10,12 @@ from palette import create_nes_palette
 from registers import UnsignedRegister
 
 
+def _reverse_byte(value):
+    value = ((value & 0xF0) >> 4) | ((value & 0x0F) << 4)
+    value = ((value & 0xCC) >> 2) | ((value & 0x33) << 2)
+    return ((value & 0xAA) >> 1) | ((value & 0x55) << 1)
+
+
 class OamEntry:
     y = UnsignedRegister(8)
     id = UnsignedRegister(8)
@@ -437,86 +443,81 @@ class Ppu2c02:
                 addr = 0x000C
             self.__tblPalette[addr] = data & 0x3F
 
+    def _increment_scroll_x(self, mask):
+        if mask & 0x18:
+            vram = self.vram_addr
+            if vram & 0x1F == 31:
+                vram = (vram & ~0x1F) ^ 0x0400
+            else:
+                vram += 1
+            self.vram_addr = vram
+
+    def _increment_scroll_y(self, mask):
+        if mask & 0x18:
+            vram = self.vram_addr
+            if vram & 0x7000 != 0x7000:
+                vram += 0x1000
+            else:
+                vram &= ~0x7000
+                coarse_y = (vram >> 5) & 0x1F
+                if coarse_y == 29:
+                    vram = (vram & ~0x03E0) ^ 0x0800
+                elif coarse_y == 31:
+                    vram &= ~0x03E0
+                else:
+                    vram += 0x20
+            self.vram_addr = vram
+
+    def _transfer_address_x(self, mask):
+        if mask & 0x18:
+            self.vram_addr = ((self.vram_addr & ~0x041F)
+                              | (self.tram_addr & 0x041F))
+
+    def _transfer_address_y(self, mask):
+        if mask & 0x18:
+            self.vram_addr = ((self.vram_addr & ~0x7BE0)
+                              | (self.tram_addr & 0x7BE0))
+
+    def _load_background_shifters(self):
+        self.bg_shifter_pattern_lo = (
+            (self.bg_shifter_pattern_lo & 0xFF00) | self.bg_next_tile_lsb)
+        self.bg_shifter_pattern_hi = (
+            (self.bg_shifter_pattern_hi & 0xFF00) | self.bg_next_tile_msb)
+        attribute = self.bg_next_tile_attrib
+        self.bg_shifter_attrib_lo = (
+            (self.bg_shifter_attrib_lo & 0xFF00) | (0xFF if attribute & 1 else 0))
+        self.bg_shifter_attrib_hi = (
+            (self.bg_shifter_attrib_hi & 0xFF00) | (0xFF if attribute & 2 else 0))
+
+    def _update_shifters(self, mask, cycle):
+        if mask & 0x08:
+            # UnsignedRegister(16) already truncates every assignment.
+            self.bg_shifter_pattern_lo <<= 1
+            self.bg_shifter_pattern_hi <<= 1
+            self.bg_shifter_attrib_lo <<= 1
+            self.bg_shifter_attrib_hi <<= 1
+
+        if mask & 0x10 and 1 <= cycle < 258:
+            for index in range(self.sprite_count):
+                sprite = self.spriteScanline[index]
+                x = sprite.x
+                if x > 0:
+                    sprite.x = x - 1
+                else:
+                    self.sprite_shifter_pattern_lo[index] = (
+                        self.sprite_shifter_pattern_lo[index] << 1) & 0xFF
+                    self.sprite_shifter_pattern_hi[index] = (
+                        self.sprite_shifter_pattern_hi[index] << 1) & 0xFF
+
     def clock(self):
-        # Increment the background tile "pointer" one tile/column horizontally
-        def IncrementScrollX():
-            # Only if rendering is enabled
-            if (self.__mask & (1 << 3)) or (self.__mask & (1 << 4)):
-                if self.vram_addr & 0x0000001F == 31:
-                    self.vram_addr &= 0x0000FFE0
-                    self.vram_addr ^= (1 << 10)
-                else:
-                    self.vram_addr += 1
-
-        def IncrementScrollY():
-            if (self.__mask & (1 << 3)) or (self.__mask & (1 << 4)):
-                if (self.vram_addr & 0x00007000) >> 12 < 7:
-                    self.vram_addr += 0x1000
-                else:
-                    self.vram_addr &= 0x00008FFF
-                    if ((self.vram_addr & 0x03E0) >> 5) == 29:
-                        # Set the coarse_y = 0
-                        self.vram_addr &= 0x0000FC1F
-                        # Set the ~nametable_y
-                        self.vram_addr ^= (1 << 11)
-                    elif ((self.vram_addr & 0x03E0) >> 5) == 31:
-                        # Set the coarse_y = 0
-                        self.vram_addr &= 0x0000FC1F
-                    else:
-                        # Set the coarse_y ++
-                        self.vram_addr += (1 << 5)
-
-        def TransferAddressX():
-            if (self.__mask & (1 << 3)) or (self.__mask & (1 << 4)):
-                # set vram_name_tablex = tram_name_table.
-                self.vram_addr &= ~0x0400
-                self.vram_addr ^= (self.tram_addr & 0x00000400)
-                # coarse_x
-                self.vram_addr &= ~0x001F
-                self.vram_addr ^= (self.tram_addr & 0x0000001F)
-
-        def TransferAddressY():
-            if (self.__mask & (1 << 3)) or (self.__mask & (1 << 4)):
-                self.vram_addr &= ~0x7000
-                self.vram_addr ^= (self.tram_addr & 0x00007000)
-                self.vram_addr &= ~0x0800
-                self.vram_addr ^= (self.tram_addr & 0x00000800)
-                self.vram_addr &= ~0x03E0
-                self.vram_addr ^= (self.tram_addr & 0x000003E0)
-
-        def LoadBackgroundShifters():
-            self.bg_shifter_pattern_lo = (self.bg_shifter_pattern_lo & 0x0000FF00) | self.bg_next_tile_lsb
-            self.bg_shifter_pattern_hi = (self.bg_shifter_pattern_hi & 0x0000FF00) | self.bg_next_tile_msb
-
-            self.bg_shifter_attrib_lo = (self.bg_shifter_attrib_lo & 0x0000FF00) | (
-                0xFF if (self.bg_next_tile_attrib & 0x00000001) else 0x00)
-            self.bg_shifter_attrib_hi = (self.bg_shifter_attrib_hi & 0x0000FF00) | (
-                0xFF if (self.bg_next_tile_attrib & 0x00000002) else 0x00)
-
-        def UpdateShifters():
-            if self.__mask & 0x08:
-                self.bg_shifter_pattern_lo <<= 1
-                self.bg_shifter_pattern_lo &= 0x0000FFFF
-                self.bg_shifter_pattern_hi <<= 1
-                self.bg_shifter_pattern_hi &= 0x0000FFFF
-
-                self.bg_shifter_attrib_lo <<= 1
-                self.bg_shifter_attrib_lo &= 0x0000FFFF
-                self.bg_shifter_attrib_hi <<= 1
-                self.bg_shifter_attrib_hi &= 0x0000FFFF
-
-            if self.__mask & 0x10 and 1 <= self.__cycle < 258:
-                for x in range(self.sprite_count):
-                    if self.spriteScanline[x].x > 0:
-                        self.spriteScanline[x].x -= 1
-                    else:
-                        self.sprite_shifter_pattern_lo[x] = (
-                            self.sprite_shifter_pattern_lo[x] << 1) & 0xFF
-                        self.sprite_shifter_pattern_hi[x] = (
-                            self.sprite_shifter_pattern_hi[x] << 1) & 0xFF
-
-        if -1 <= self.__scanline < 240:
-            if self.__cycle == 1 and self.__scanline == -1:
+        # CPU register writes occur between dots. Scroll changes still go
+        # through the width-limited registers before the next fetch uses them.
+        mask = self.__mask
+        control = self.__control
+        cycle = self.__cycle
+        scanline = self.__scanline
+        if -1 <= scanline < 240:
+            if cycle == 1 and scanline == -1:
                 # Effectively start of new frame, so clear vertical blank flag
                 self.__status &= ~0xE0  # Clear vblank, overflow and sprite hit.
                 self.__update_nmi_output()
@@ -524,70 +525,70 @@ class Ppu2c02:
                     self.sprite_shifter_pattern_lo[i] = 0
                     self.sprite_shifter_pattern_hi[i] = 0
 
-            if 2 <= self.__cycle < 258 or 321 <= self.__cycle < 338:
+            if 2 <= cycle < 258 or 321 <= cycle < 338:
                 """
                 
-                2 <= self.__cycle < 258 : 这段时间是每条扫描线的主要渲染阶段，PPU 在这个范围内执行背景和精灵的像素绘制。
+                2 <= cycle < 258 : 这段时间是每条扫描线的主要渲染阶段，PPU 在这个范围内执行背景和精灵的像素绘制。
                 扫描线 240 到 260 是垂直空白期间（VBlank），此时屏幕不进行渲染，PPU 处理其他任务，如设置垂直空白标志、通知 CPU 当前帧已完成渲染等。
-                321 <= self.__cycle < 338 : 这是每条扫描线的最后一个部分，用于准备下一条扫描线的渲染数据。
+                321 <= cycle < 338 : 这是每条扫描线的最后一个部分，用于准备下一条扫描线的渲染数据。
                 
                 """
-                UpdateShifters()
-                flag = (self.__cycle - 1) % 8
+                self._update_shifters(mask, cycle)
+                flag = (cycle - 1) % 8
                 if flag == 0:
-                    LoadBackgroundShifters()
+                    self._load_background_shifters()
                     # Fetch the next background tile ID
                     self.bg_next_tile_id = self.ppuRead(0x2000 | (self.vram_addr & 0x00000FFF))
                     pass
 
                 elif flag == 2:
-                    self.bg_next_tile_attrib = self.ppuRead(
-                        0x23C0 | (self.vram_addr & 0x0C00)
-                        | ((self.vram_addr >> 4) & 0x38)
-                        | ((self.vram_addr >> 2) & 0x07))
-                    if (self.vram_addr >> 5) & 0x02:
-                        self.bg_next_tile_attrib >>= 4
-                    if (self.vram_addr & 0x0000001F) & 0x02:
-                        self.bg_next_tile_attrib >>= 2
-                    self.bg_next_tile_attrib &= 0x00000003
+                    vram = self.vram_addr
+                    attribute = self.ppuRead(
+                        0x23C0 | (vram & 0x0C00)
+                        | ((vram >> 4) & 0x38) | ((vram >> 2) & 0x07))
+                    if (vram >> 5) & 0x02:
+                        attribute >>= 4
+                    if vram & 0x02:
+                        attribute >>= 2
+                    self.bg_next_tile_attrib = attribute & 0x03
                     pass
 
                 elif flag == 4:
-                    addr = ((self.__control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
+                    addr = ((control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
                         (self.vram_addr & 0x7000) >> 12)
                     self.bg_next_tile_lsb = self.ppuRead(addr)
                     pass
 
                 elif flag == 6:
-                    addr = ((self.__control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
+                    addr = ((control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
                         (self.vram_addr & 0x7000) >> 12) + 8
                     self.bg_next_tile_msb = self.ppuRead(addr)
                     pass
 
                 elif flag == 7:
-                    IncrementScrollX()
+                    self._increment_scroll_x(mask)
                     pass
 
-            if self.__cycle == 256:
+            if cycle == 256:
                 # End of a scanline, increase Y scroll
-                IncrementScrollY()
+                self._increment_scroll_y(mask)
 
-            if self.__cycle == 257:
+            if cycle == 257:
                 # Reset the x position to start a new Scanline
-                LoadBackgroundShifters()
-                TransferAddressX()
+                self._load_background_shifters()
+                self._transfer_address_x(mask)
 
-            if self.__cycle == 338 or self.__cycle == 340:
+            if cycle == 338 or cycle == 340:
                 #
                 self.bg_next_tile_id = self.ppuRead(0x2000 | (self.vram_addr & 0x00000FFF))
 
-            if 280 <= self.__cycle < 305:
-                if self.__scanline == -1:
-                    TransferAddressY()
+            if 280 <= cycle < 305:
+                if scanline == -1:
+                    self._transfer_address_y(mask)
 
             # Foreground Rendering
 
-            if self.__cycle == 257 and self.__scanline >= 0:
+            if cycle == 257 and scanline >= 0:
                 self.spriteScanline = [OamEntry(0xFF, 0xFF, 0xFF, 0xFF) for _ in range(8)]
                 self.sprite_count = 0
                 for i in range(8):
@@ -597,14 +598,15 @@ class Ppu2c02:
                 nOAMEntry = 0
                 self.bSpriteZEroHitPossible = False
 
-                while nOAMEntry < 64 and self.__mask & 0x18:
-                    diff = self.__scanline - self.OAM[nOAMEntry].y
+                sprite_height = 16 if control & 0x20 else 8
+                while nOAMEntry < 64 and mask & 0x18:
+                    sprite = self.OAM[nOAMEntry]
+                    diff = scanline - sprite.y
 
-                    if 0 <= diff < (16 if self.__control & 0x20 else 8):
+                    if 0 <= diff < sprite_height:
                         if self.sprite_count < 8:
                             if nOAMEntry == 0:
                                 self.bSpriteZEroHitPossible = True
-                            sprite = self.OAM[nOAMEntry]
                             self.spriteScanline[self.sprite_count] = OamEntry(
                                 sprite.y, sprite.id, sprite.attribute, sprite.x)
                             self.sprite_count += 1
@@ -615,7 +617,7 @@ class Ppu2c02:
                             break
                     nOAMEntry += 1
 
-            if self.__cycle == 340:
+            if cycle == 340:
 
                 sprite_pattern_bits_lo = 0xFF
                 sprite_pattern_bits_hi = 0xFF
@@ -623,66 +625,68 @@ class Ppu2c02:
                 sprite_pattern_addr_hi = 0xFF
 
                 for i in range(self.sprite_count):
-                    if not self.__control & 0b00100000:
-                        if not self.spriteScanline[i].attribute & 0x80:
-                            sprite_pattern_addr_lo = (((self.__control & 0x08) << 9) |
-                                                      (self.spriteScanline[i].id << 4) |
-                                                      (self.__scanline - self.spriteScanline[i].y))
+                    sprite = self.spriteScanline[i]
+                    attribute = sprite.attribute
+                    sprite_id = sprite.id
+                    row = scanline - sprite.y
+                    if not control & 0b00100000:
+                        if not attribute & 0x80:
+                            sprite_pattern_addr_lo = (
+                                ((control & 0x08) << 9) | (sprite_id << 4) | row)
                         else:
-                            sprite_pattern_addr_lo = (((self.__control & 0x08) << 9) |
-                                                      (self.spriteScanline[i].id << 4) |
-                                                      (7 - (self.__scanline - self.spriteScanline[i].y)))
+                            sprite_pattern_addr_lo = (
+                                ((control & 0x08) << 9)
+                                | (sprite_id << 4) | (7 - row))
                     else:
-                        if not self.spriteScanline[i].attribute & 0x80:
-                            if self.__scanline - self.spriteScanline[i].y < 8:
-                                sprite_pattern_addr_lo = (((self.spriteScanline[i].id & 0x01) << 12) |
-                                                          ((self.spriteScanline[i].id & 0xFE) << 4) |
-                                                          ((self.__scanline - self.spriteScanline[i].y) & 0x07))
+                        if not attribute & 0x80:
+                            if row < 8:
+                                sprite_pattern_addr_lo = (
+                                    ((sprite_id & 0x01) << 12)
+                                    | ((sprite_id & 0xFE) << 4) | (row & 0x07))
                             else:
-                                sprite_pattern_addr_lo = (((self.spriteScanline[i].id & 0x01) << 12) |
-                                                          (((self.spriteScanline[i].id & 0xFE) + 1) << 4) |
-                                                          ((self.__scanline - self.spriteScanline[i].y) & 0x07))
+                                sprite_pattern_addr_lo = (
+                                    ((sprite_id & 0x01) << 12)
+                                    | (((sprite_id & 0xFE) + 1) << 4)
+                                    | (row & 0x07))
                         else:
-                            if self.__scanline - self.spriteScanline[i].y < 8:
-                                sprite_pattern_addr_lo = (((self.spriteScanline[i].id & 0x01) << 12) |
-                                                          (((self.spriteScanline[i].id & 0xFE) + 1) << 4) |
-                                                          ((7 - (self.__scanline - self.spriteScanline[i].y)) & 0x07))
+                            if row < 8:
+                                sprite_pattern_addr_lo = (
+                                    ((sprite_id & 0x01) << 12)
+                                    | (((sprite_id & 0xFE) + 1) << 4)
+                                    | ((7 - row) & 0x07))
                             else:
-                                sprite_pattern_addr_lo = (((self.spriteScanline[i].id & 0x01) << 12) |
-                                                          ((self.spriteScanline[i].id & 0xFE) << 4) |
-                                                          ((7 - (self.__scanline - self.spriteScanline[i].y)) & 0x07))
+                                sprite_pattern_addr_lo = (
+                                    ((sprite_id & 0x01) << 12)
+                                    | ((sprite_id & 0xFE) << 4)
+                                    | ((7 - row) & 0x07))
 
                     sprite_pattern_addr_hi = sprite_pattern_addr_lo + 8
                     sprite_pattern_bits_lo = self.ppuRead(sprite_pattern_addr_lo)
                     sprite_pattern_bits_hi = self.ppuRead(sprite_pattern_addr_hi)
 
-                    if self.spriteScanline[i].attribute & 0x40:
-                        def flipbyte(a):
-                            a = (a & 0xF0) >> 4 | (a & 0x0F) << 4
-                            a = (a & 0xCC) >> 2 | (a & 0x33) << 2
-                            a = (a & 0xAA) >> 1 | (a & 0x55) << 1
-                            return a
-
-                        sprite_pattern_bits_lo = flipbyte(sprite_pattern_bits_lo)
-                        sprite_pattern_bits_hi = flipbyte(sprite_pattern_bits_hi)
+                    if attribute & 0x40:
+                        sprite_pattern_bits_lo = _reverse_byte(
+                            sprite_pattern_bits_lo)
+                        sprite_pattern_bits_hi = _reverse_byte(
+                            sprite_pattern_bits_hi)
 
                     self.sprite_shifter_pattern_lo[i] = sprite_pattern_bits_lo
                     self.sprite_shifter_pattern_hi[i] = sprite_pattern_bits_hi
 
-        if self.__scanline == 240:
+        if scanline == 240:
             # Post Render Scanline - Do Nothing!
             pass
 
-        if 241 <= self.__scanline < 261:
-            if self.__scanline == 241 and self.__cycle == 1:
+        if 241 <= scanline < 261:
+            if scanline == 241 and cycle == 1:
                 self.__status |= 0b10000000
                 self.__update_nmi_output()
 
         # Background
         bg_pixel = 0x00
         bg_palette = 0x00
-        if self.__mask & 0x08:
-            if self.__mask & 0x02 or self.__cycle >= 9:
+        if mask & 0x08:
+            if mask & 0x02 or cycle >= 9:
                 bit_mux = 0x8000 >> self.fine_x
                 p0_pixel = 1 if (self.bg_shifter_pattern_lo & bit_mux) > 0 else 0
                 p1_pixel = 1 if (self.bg_shifter_pattern_hi & bit_mux) > 0 else 0
@@ -700,15 +704,17 @@ class Ppu2c02:
         fg_priority = 0x00
 
         self.bSpriteZeroBeingRendered = False
-        if self.__mask & 0x10 and (self.__mask & 0x04 or self.__cycle >= 9):
+        if mask & 0x10 and (mask & 0x04 or cycle >= 9):
             for i in range(self.sprite_count):
-                if self.spriteScanline[i].x == 0:
+                sprite = self.spriteScanline[i]
+                if sprite.x == 0:
                     fg_pixel_lo = (self.sprite_shifter_pattern_lo[i] & 0x80) > 0
                     fg_pixel_hi = (self.sprite_shifter_pattern_hi[i] & 0x80) > 0
                     fg_pixel = (fg_pixel_hi << 1) | fg_pixel_lo
 
-                    fg_palette = (self.spriteScanline[i].attribute & 0x03) + 0x04
-                    fg_priority = (self.spriteScanline[i].attribute & 0x20) == 0
+                    attribute = sprite.attribute
+                    fg_palette = (attribute & 0x03) + 0x04
+                    fg_priority = (attribute & 0x20) == 0
 
                     if fg_pixel != 0:
                         if i == 0:
@@ -740,14 +746,14 @@ class Ppu2c02:
             if self.bSpriteZEroHitPossible and self.bSpriteZeroBeingRendered:
                 # Both opaque pixels have already passed their enable/left
                 # clipping gates. Priority does not affect sprite-zero hits.
-                if (self.__mask & 0x18 == 0x18
-                        and 0 <= self.__scanline < 240
-                        and 1 <= self.__cycle <= 255):
+                if (mask & 0x18 == 0x18
+                        and 0 <= scanline < 240
+                        and 1 <= cycle <= 255):
                     self.__status |= 0x40
 
-        if 0 <= self.__scanline < 240 and 1 <= self.__cycle <= 256:
+        if 0 <= scanline < 240 and 1 <= cycle <= 256:
             self.sprScreen.SetPixel(
-                self.__cycle - 1, self.__scanline,
+                cycle - 1, scanline,
                 self.GetColourFromPaletteRam(palette, pixel))
 
         self.__cycle += 1

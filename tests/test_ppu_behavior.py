@@ -324,6 +324,17 @@ class PpuBehaviorTests(PpuFixture):
                 self.assertIn(address, addresses)
                 self.assertIn(address + 8, addresses)
 
+    def test_horizontal_sprite_flip_reverses_both_pattern_planes(self):
+        self.phase(20, 340)
+        self.ppu.sprite_count = 1
+        self.ppu.spriteScanline[0] = OamEntry(20, 3, 0x40, 0)
+        planes = {0x30: 0x16, 0x38: 0xA1}
+        with patch.object(self.ppu, 'ppuRead',
+                          side_effect=lambda addr: planes.get(addr, 0)):
+            self.ppu.clock()
+        self.assertEqual(self.ppu.sprite_shifter_pattern_lo[0], 0x68)
+        self.assertEqual(self.ppu.sprite_shifter_pattern_hi[0], 0x85)
+
 
 class PpuRegressionTests(PpuFixture):
     def test_pattern_preview_decodes_all_four_pixel_values(self):

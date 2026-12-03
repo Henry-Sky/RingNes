@@ -104,6 +104,31 @@ class PpuWidthTests(unittest.TestCase):
                 self.ppu.clock()
         self.assertEqual(self.ppu.bg_next_tile_attrib, 3)
 
+    def test_mask_changes_apply_on_the_next_dot(self):
+        self.ppu._Ppu2c02__cycle = 2
+        self.ppu.bg_shifter_pattern_lo = 0x8001
+        self.ppu.clock()
+        self.assertEqual(self.ppu.bg_shifter_pattern_lo, 0x8001)
+        self.ppu.cpuWrite(1, 0x08)
+        self.ppu.clock()
+        self.assertEqual(self.ppu.bg_shifter_pattern_lo, 2)
+        self.ppu.cpuWrite(1, 0)
+        self.ppu.clock()
+        self.assertEqual(self.ppu.bg_shifter_pattern_lo, 2)
+
+    def test_control_change_between_pattern_plane_fetches_is_observed(self):
+        self.ppu._Ppu2c02__cycle = 5
+        self.ppu.bg_next_tile_id = 0x0A
+        self.ppu.vram_addr = 0x3000
+        with patch.object(self.ppu, 'ppuRead', return_value=0) as read:
+            self.ppu.clock()  # Low plane: table 0, fine Y 3.
+            self.ppu.clock()
+            self.ppu.cpuWrite(0, 0x10)
+            self.ppu.clock()  # High plane: newly selected table 1.
+        addresses = [call.args[0] for call in read.call_args_list]
+        self.assertIn(0x00A3, addresses)
+        self.assertIn(0x10AB, addresses)
+
     def test_pattern_fetch_uses_selected_table_and_fine_y(self):
         self.ppu.cpuWrite(0, 0x10)
         self.ppu.bg_next_tile_id = 0xAB
