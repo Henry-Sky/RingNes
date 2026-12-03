@@ -31,7 +31,12 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+._*
 Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
 
 # Local emulator data and copyrighted ROM files
 Rom/
