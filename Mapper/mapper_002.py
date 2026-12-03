@@ -13,16 +13,17 @@ class Mapper_002(Mapper):
         self.nPRGBankSelectHi = 0x00
 
     def cpuMapRead(self, addr: int) -> (bool, int, int):
-        if 0x8000 <= addr < 0xBFFF:
+        if 0x8000 <= addr <= 0xBFFF:
             mapped_addr = self.nPRGBankSelectLo * 0x4000 + (addr & 0x3FFF)
             return True, mapped_addr, 0x00
-        elif 0xC000 <= addr < 0xFFFF:
+        elif 0xC000 <= addr <= 0xFFFF:
             mapped_addr = self.nPRGBankSelectHi * 0x4000 + (addr & 0x3FFF)
             return True, mapped_addr, 0x00
         else:
             return False, addr, 0x00
 
     def cpuMapWrite(self, addr: int, data: int) -> (bool, int):
-        if 0x8000 <= addr < 0xFFFF:
+        data &= 0xFF
+        if 0x8000 <= addr <= 0xFFFF:
             self.nPRGBankSelectLo = data & 0x0F
-        return False
+        return False, 0x00

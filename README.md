@@ -62,9 +62,24 @@ RingNes/
 ├── sprite.py            # 画布像素数据
 ├── utils.py             # 枚举、像素和辅助类型
 ├── Mapper/              # Mapper 实现
+├── tests/               # unittest 测试、ROM 下载器和测试说明
+├── Roms/                # 本地 ROM（不提交）
+├── logs/                # 本地测试和运行日志（内容不提交）
 ├── REQUIREMENTS.md      # 项目需求与路线图
 └── requirements.txt     # Python 依赖声明
 ```
+
+## 测试
+
+```bash
+python -m tests.download_roms              # 下载并校验本地 nestest 资源
+python -m unittest discover -s tests -v    # 运行测试
+python -m tests.run_nestest                # 完整执行 CPU 测试并输出日志
+```
+
+测试使用标准库 `unittest`，详细覆盖范围和 ROM 来源见 [tests/README.md](tests/README.md)。
+ROM 缺失时跳过卡带加载测试。完整 CPU 验证独立运行，结果和日志写入 `logs/`；
+发现差异后继续执行至 ROM 返回或达到安全上限，通过时退出码为 0，失败为 1。
 
 ## 参考资料
 

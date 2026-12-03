@@ -5,10 +5,30 @@ Date: 2024-06-24
 
 from cartridge import Cartridge
 from sprite import Sprite
-from utils import TILE, MIRROR, Pixel, PalInit
+from utils import TILE, MIRROR, Pixel, PalInit, UnsignedRegister
 
 
 class Ppu2c02:
+    # Scrolling uses 15 internal bits; the external PPU bus uses 14.
+    vram_addr = UnsignedRegister(15)
+    tram_addr = UnsignedRegister(15)
+    fine_x = UnsignedRegister(3)
+    address_latch = UnsignedRegister(1)
+    oam_addr = UnsignedRegister(8)
+    ppu_data_buffer = UnsignedRegister(8)
+    __control = UnsignedRegister(8)
+    __mask = UnsignedRegister(8)
+    __status = UnsignedRegister(8)
+    bg_next_tile_id = UnsignedRegister(8)
+    # Fetch the full attribute byte before selecting its two-bit quadrant.
+    bg_next_tile_attrib = UnsignedRegister(8)
+    bg_next_tile_lsb = UnsignedRegister(8)
+    bg_next_tile_msb = UnsignedRegister(8)
+    bg_shifter_pattern_lo = UnsignedRegister(16)
+    bg_shifter_pattern_hi = UnsignedRegister(16)
+    bg_shifter_attrib_lo = UnsignedRegister(16)
+    bg_shifter_attrib_hi = UnsignedRegister(16)
+
     def __init__(self):
         self.__scanline = 0
         self.__cycle = 0
@@ -26,7 +46,7 @@ class Ppu2c02:
         self.fine_x = 0
 
         self.vram_addr = 0x0000  # active "pointer" address into nametable to extract background tile info
-        """vram_addr: 16 bit
+        """vram_addr: 15 bit
         
          | Low
          |  5 bit : coarse_x
@@ -39,7 +59,7 @@ class Ppu2c02:
          
         """
         self.tram_addr = 0x0000  # temporary store of information to be "transferred" into "pointer" at various times
-        """tram_addr: 16 bit
+        """tram_addr: 15 bit
 
          | Low
          |  5 bit : coarse_x
@@ -100,11 +120,11 @@ class Ppu2c02:
         self.sprPatternTable = [Sprite(128, 128)] * 2
 
         # 2KB = 2 * (960B[NameTable] + 64B[AttributeTable])
-        self.__tblName = [[0] * 1024] * 2
+        self.__tblName = [bytearray(1024) for _ in range(2)]
         # 8KB = 2 * 4KB[PatternTable]
-        self.__tblPattern = [[0] * 4096] * 2
+        self.__tblPattern = [bytearray(4096) for _ in range(2)]
         # Colour Rom
-        self.__tblPalette = [0] * 32
+        self.__tblPalette = bytearray(32)
 
         # Background rendering
         self.bg_next_tile_id = 0x00
@@ -118,9 +138,9 @@ class Ppu2c02:
 
         #  Foreground rendering
         self.oam_addr = 0x00
-        self.OAM = [TILE(0x00, 0x00, 0x00, 0x00)] * 64
+        self.OAM = [TILE(0, 0, 0, 0) for _ in range(64)]
         self.sprite_count = 0
-        self.spriteScanline = [TILE(0, 0, 0, 0)] * 8
+        self.spriteScanline = [TILE(0, 0, 0, 0) for _ in range(8)]
         self.sprite_shifter_pattern_lo = [0b0] * 8
         self.sprite_shifter_pattern_hi = [0b0] * 8
         self.bSpriteZEroHitPossible = False
@@ -207,32 +227,31 @@ class Ppu2c02:
         self.tram_addr = 0x0000
 
     def cpuWrite(self, addr: int, data: int):
+        addr &= 0x07
+        data &= 0xFF
         if addr == 0x0000:  # Control
             self.__control = data
-            self.tram_addr = (self.tram_addr & 0xC0) | (self.__control & 0x3F)
+            self.tram_addr = (self.tram_addr & ~0x0C00) | ((data & 0x03) << 10)
         elif addr == 0x0001:  # Mask
             self.__mask = data
         elif addr == 0x0002:  # Status: Not readable
             pass
         elif addr == 0x0003:  # OAM Address: Not readable
-            pass
+            self.oam_addr = data
         elif addr == 0x0004:  # OAM Data
-            tx = data & 0xFF_00_00_00 >> 24
-            ta = data & 0x00_FF_00_00 >> 16
-            ti = data & 0x00_00_FF_00 >> 8
-            ty = data & 0x00_00_00_FF >> 0
-            self.OAM[self.oam_addr] = TILE(ty, ti, ta, tx)
+            self.write_oam_byte(self.oam_addr, data)
+            self.oam_addr += 1
         elif addr == 0x0005:  # Scroll
             if self.address_latch == 0:
                 self.fine_x = data & 0x0007
                 # tram_addr->coarse_x = data >> 3
-                self.tram_addr = (self.tram_addr & 0x07FF) | ((data >> 3) << 11)
+                self.tram_addr = (self.tram_addr & ~0x001F) | (data >> 3)
                 self.address_latch = 1
             else:
                 # tram_addr->fine_y = data & 0x07
-                self.tram_addr = (self.tram_addr & 0xFFF1) | (data & 0x07 << 1)
+                self.tram_addr = (self.tram_addr & ~0x7000) | ((data & 0x07) << 12)
                 # tram_addr->coarse_y = data >> 3
-                self.tram_addr = (self.tram_addr & 0xF83F) | ((data >> 3) << 6)
+                self.tram_addr = (self.tram_addr & ~0x03E0) | ((data >> 3) << 5)
                 self.address_latch = 0
         elif addr == 0x0006:
             if self.address_latch == 0:
@@ -244,9 +263,20 @@ class Ppu2c02:
                 self.address_latch = 0
         elif addr == 0x0007:
             self.ppuWrite(self.vram_addr, data)
-            self.vram_addr += 32 if self.__control >= (1 << 5) else 1
+            self.vram_addr += 32 if self.__control & 0x04 else 1
         else:
             pass
+
+    def read_oam_byte(self, addr):
+        """OAM has 256 byte addresses, grouped into 64 four-byte sprites."""
+        addr &= 0xFF
+        field = ("y", "id", "attribute", "x")[addr & 3]
+        return getattr(self.OAM[addr >> 2], field)
+
+    def write_oam_byte(self, addr, data):
+        addr &= 0xFF
+        field = ("y", "id", "attribute", "x")[addr & 3]
+        setattr(self.OAM[addr >> 2], field, data & 0xFF)
 
     def cpuRead(self, addr: int, readonly: bool) -> int:
         """
@@ -254,6 +284,7 @@ class Ppu2c02:
         :param readonly: If true do read without changing, only in debug mode
         :return: The data of ppu data buffer
         """
+        addr &= 0x07
         data = 0x00
         if readonly:
             """
@@ -271,7 +302,7 @@ class Ppu2c02:
             elif addr == 0x0003:  # OAM Address
                 pass
             elif addr == 0x0004:  # OAM Data
-                pass
+                data = self.read_oam_byte(self.oam_addr)
             elif addr == 0x0005:  # Scroll
                 pass
             elif addr == 0x0006:  # PPU Address
@@ -301,7 +332,7 @@ class Ppu2c02:
             elif addr == 0x0003:
                 pass
             elif addr == 0x0004:
-                data = self.OAM[self.oam_addr]
+                data = self.read_oam_byte(self.oam_addr)
             elif addr == 0x0005:
                 pass
             elif addr == 0x0006:
@@ -309,9 +340,10 @@ class Ppu2c02:
             elif addr == 0x0007:
                 data = self.ppu_data_buffer
                 self.ppu_data_buffer = self.ppuRead(self.vram_addr)
-                if self.vram_addr >= 0x3F00:
+                if (self.vram_addr & 0x3FFF) >= 0x3F00:
                     data = self.ppu_data_buffer
-                self.vram_addr += 32 if self.__control >= (1 << 5) else 1
+                    self.ppu_data_buffer = self.ppuRead(self.vram_addr - 0x1000)
+                self.vram_addr += 32 if self.__control & 0x04 else 1
             else:
                 pass
         return data
@@ -331,14 +363,16 @@ class Ppu2c02:
 
         """
         addr &= 0x3FFF
-        flag, data = self.__cart.ppuRead(addr)
+        flag, data = (self.__cart.ppuRead(addr)
+                      if self.__cart is not None else (False, 0))
         if flag:
             pass
         elif 0x0000 <= addr <= 0x1FFF:
             data = self.__tblPattern[(addr & 0x1000) >> 12][addr & 0x0FFF]
         elif 0x2000 <= addr <= 0x3EFF:
             addr &= 0x0FFF
-            if self.__cart.Mirror() == MIRROR.VERTICAL:
+            mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
+            if mirror == MIRROR.VERTICAL:
                 if 0x0000 <= addr <= 0x03FF:
                     data = self.__tblName[0][addr & 0x03FF]
                 elif 0x0400 <= addr <= 0x07FF:
@@ -347,7 +381,7 @@ class Ppu2c02:
                     data = self.__tblName[0][addr & 0x03FF]
                 elif 0x0c00 <= addr <= 0x0FFF:
                     data = self.__tblName[1][addr & 0x03FF]
-            elif self.__cart.Mirror() == MIRROR.HORIZONTAL:
+            elif mirror == MIRROR.HORIZONTAL:
                 if 0x0000 <= addr <= 0x03FF:
                     data = self.__tblName[0][addr & 0x03FF]
                 elif 0x0400 <= addr <= 0x07ff:
@@ -366,8 +400,8 @@ class Ppu2c02:
                 addr = 0x0008
             elif addr == 0x001c:
                 addr = 0x000c
-            data = self.__tblPalette[addr] & (0x30 if self.__mask >= (1 << 7) else 0x3F)
-        return data
+            data = self.__tblPalette[addr] & (0x30 if self.__mask & 0x01 else 0x3F)
+        return data & 0xFF
 
     def ppuWrite(self, addr: int, data: int):
         """
@@ -384,13 +418,15 @@ class Ppu2c02:
 
         """
         addr &= 0x3FFF
-        if self.__cart.ppuWrite(addr, data):
+        data &= 0xFF
+        if self.__cart is not None and self.__cart.ppuWrite(addr, data):
             pass
         elif 0x0000 <= addr <= 0x1FFF:
             self.__tblPattern[(addr & 0x1000) >> 12][addr & 0x0FFF] = data
         elif 0x2000 <= addr <= 0x3EFF:
             addr &= 0x0FFF
-            if self.__cart.mirror == MIRROR.VERTICAL:
+            mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
+            if mirror == MIRROR.VERTICAL:
                 if 0x0000 <= addr <= 0x03FF:
                     self.__tblName[0][addr & 0x03FF] = data
                 elif 0x0400 <= addr <= 0x07ff:
@@ -399,7 +435,7 @@ class Ppu2c02:
                     self.__tblName[0][addr & 0x03FF] = data
                 elif 0x0c00 <= addr <= 0x0FFF:
                     self.__tblName[1][addr & 0x03FF] = data
-            elif self.__cart.mirror == MIRROR.HORIZONTAL:
+            elif mirror == MIRROR.HORIZONTAL:
                 if 0x0000 <= addr <= 0x03FF:
                     self.__tblName[0][addr & 0x03FF] = data
                 elif 0x0400 <= addr <= 0x07FF:
@@ -415,10 +451,10 @@ class Ppu2c02:
             elif addr == 0x0014:
                 addr = 0x0004
             elif addr == 0x0018:
-                addr = 0x0B08
+                addr = 0x0008
             elif addr == 0x001C:
                 addr = 0x000C
-            self.__tblPalette[addr] = data
+            self.__tblPalette[addr] = data & 0x3F
 
     def clock(self):
         # Increment the background tile "pointer" one tile/column horizontally
@@ -437,12 +473,12 @@ class Ppu2c02:
                     self.vram_addr += 0x1000
                 else:
                     self.vram_addr &= 0x00008FFF
-                    if self.vram_addr & 0x000003E0 >> 5 == 29:
+                    if ((self.vram_addr & 0x03E0) >> 5) == 29:
                         # Set the coarse_y = 0
                         self.vram_addr &= 0x0000FC1F
                         # Set the ~nametable_y
                         self.vram_addr ^= (1 << 11)
-                    elif self.vram_addr & 0x000003E0 >> 5 == 31:
+                    elif ((self.vram_addr & 0x03E0) >> 5) == 31:
                         # Set the coarse_y = 0
                         self.vram_addr &= 0x0000FC1F
                     else:
@@ -488,13 +524,15 @@ class Ppu2c02:
                 self.bg_shifter_attrib_hi <<= 1
                 self.bg_shifter_attrib_hi &= 0x0000FFFF
 
-            if self.__mask & 0x08 and 1 <= self.__cycle < 258:
+            if self.__mask & 0x10 and 1 <= self.__cycle < 258:
                 for x in range(self.sprite_count):
                     if self.spriteScanline[x].x > 0:
                         self.spriteScanline[x].x -= 1
                     else:
-                        self.sprite_shifter_pattern_lo[x] <<= 1
-                        self.sprite_shifter_pattern_hi[x] <<= 1
+                        self.sprite_shifter_pattern_lo[x] = (
+                            self.sprite_shifter_pattern_lo[x] << 1) & 0xFF
+                        self.sprite_shifter_pattern_hi[x] = (
+                            self.sprite_shifter_pattern_hi[x] << 1) & 0xFF
 
         if -1 <= self.__scanline < 240:
             if (self.__scanline == 0 and self.__cycle == 0 and self.odd_frame
@@ -503,9 +541,7 @@ class Ppu2c02:
 
             if self.__cycle == 1 and self.__scanline == -1:
                 # Effectively start of new frame, so clear vertical blank flag
-                self.__status &= 0x00000080  # Clear vertical_blank
-                self.__status &= 0x00000020  # Clear sprite_overflow
-                self.__status &= 0x00000040  # Clear sprite_zero_hit
+                self.__status &= ~0xE0  # Clear vblank, overflow and sprite hit.
                 for i in range(8):
                     self.sprite_shifter_pattern_lo[i] = 0
                     self.sprite_shifter_pattern_hi[i] = 0
@@ -527,11 +563,11 @@ class Ppu2c02:
                     pass
 
                 elif flag == 2:
-                    self.bg_next_tile_attrib = self.ppuRead(0x23C0 | (self.vram_addr & 0x00000800)
-                                                            | (self.vram_addr & 0x00000400)
-                                                            | ((self.vram_addr & 0x000003E0 >> 7) << 3)
-                                                            | (self.vram_addr & 0x0000001F >> 2))
-                    if (self.vram_addr & 0x000003E0 >> 5) & 0x02:
+                    self.bg_next_tile_attrib = self.ppuRead(
+                        0x23C0 | (self.vram_addr & 0x0C00)
+                        | ((self.vram_addr >> 4) & 0x38)
+                        | ((self.vram_addr >> 2) & 0x07))
+                    if (self.vram_addr >> 5) & 0x02:
                         self.bg_next_tile_attrib >>= 4
                     if (self.vram_addr & 0x0000001F) & 0x02:
                         self.bg_next_tile_attrib >>= 2
@@ -539,14 +575,14 @@ class Ppu2c02:
                     pass
 
                 elif flag == 4:
-                    addr = (self.__control & 0x00000010 << 8) + (self.bg_next_tile_id << 4) + (
-                                self.vram_addr & 0x00007000 >> 12 + 0)
+                    addr = ((self.__control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
+                        (self.vram_addr & 0x7000) >> 12)
                     self.bg_next_tile_lsb = self.ppuRead(addr)
                     pass
 
                 elif flag == 6:
-                    addr = (self.__control & 0x00000010 << 8) + (self.bg_next_tile_id << 4) + (
-                                self.vram_addr & 0x7000 >> 12 + 8)
+                    addr = ((self.__control & 0x10) << 8) + (self.bg_next_tile_id << 4) + (
+                        (self.vram_addr & 0x7000) >> 12) + 8
                     self.bg_next_tile_msb = self.ppuRead(addr)
                     pass
 
@@ -574,7 +610,7 @@ class Ppu2c02:
             # Foreground Rendering
 
             if self.__cycle == 257 and self.__scanline >= 0:
-                self.spriteScanline = [TILE(0xFF, 0xFF, 0xFF, 0xFF)] * 8
+                self.spriteScanline = [TILE(0xFF, 0xFF, 0xFF, 0xFF) for _ in range(8)]
                 self.sprite_count = 0
                 for i in range(8):
                     self.sprite_shifter_pattern_lo[i] = 0
@@ -590,7 +626,9 @@ class Ppu2c02:
                         if self.sprite_count < 8:
                             if nOAMEntry == 0:
                                 self.bSpriteZEroHitPossible = True
-                            self.spriteScanline[self.sprite_count] = self.OAM[nOAMEntry]
+                            sprite = self.OAM[nOAMEntry]
+                            self.spriteScanline[self.sprite_count] = TILE(
+                                sprite.y, sprite.id, sprite.attribute, sprite.x)
                         self.sprite_count += 1
                     nOAMEntry += 1
 
@@ -606,11 +644,11 @@ class Ppu2c02:
                 for i in range(self.sprite_count):
                     if not self.__control & 0b00100000:
                         if not self.spriteScanline[i].attribute & 0x80:
-                            sprite_pattern_addr_lo = ((self.__control & 0x08 << 9) |
+                            sprite_pattern_addr_lo = (((self.__control & 0x08) << 9) |
                                                       (self.spriteScanline[i].id << 4) |
                                                       (self.__scanline - self.spriteScanline[i].y))
                         else:
-                            sprite_pattern_addr_lo = ((self.__control & 0x08 << 9) |
+                            sprite_pattern_addr_lo = (((self.__control & 0x08) << 9) |
                                                       (self.spriteScanline[i].id << 4) |
                                                       (7 - (self.__scanline - self.spriteScanline[i].y)))
                     else:

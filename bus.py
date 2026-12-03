@@ -50,12 +50,17 @@ table ref: https://www.cnblogs.com/xiayong123/archive/2011/08/14/3717572.html
 from cpu import Cpu6502
 from ppu import Ppu2c02
 from cartridge import Cartridge
+from utils import UnsignedRegister
 
 
 class Bus:
+    dma_page = UnsignedRegister(8)
+    dma_addr = UnsignedRegister(8)
+    dma_data = UnsignedRegister(8)
+
     def __init__(self):
         self.__nSystemClockCounter = 0
-        self.cpuRam = [0 for i in range(2 * 1024)]  # $0000 ~ $07FF NES 2KB RAM
+        self.cpuRam = bytearray(2 * 1024)  # $0000 ~ $07FF NES 2KB RAM
         self.ppu = Ppu2c02()
         self.cpu = Cpu6502()
         self.cpu.connectBus(self)
@@ -70,26 +75,35 @@ class Bus:
         self.dma_transfer = False
 
     def cpuWrite(self, addr: int, data: int):
-        if self.__cart.cpuWrite(addr, data):
+        addr &= 0xFFFF
+        data &= 0xFF
+        if self.__cart is not None and self.__cart.cpuWrite(addr, data):
             pass
-        elif 0 < addr < 0x1fff:
+        elif 0x0000 <= addr <= 0x1FFF:
             # 8KB [$0000~$1FFF]: 2KB Ram and 3 * 2KB Mirror Ram
             self.cpuRam[addr & 0x07ff] = data
         elif 0x2000 <= addr <= 0x3fff:
             # 8KB [$2000~$3FFF]: 1024 Mirror * 8B PPU Resister
             self.ppu.cpuWrite(addr & 0x0007, data)
+        elif addr == 0x4014:
+            self.dma_page = data
+            self.dma_addr = 0
+            self.dma_dummy = True
+            self.dma_transfer = True
 
     def cpuRead(self, addr: int, readonly: bool) -> int:
-        bCartRead, data = self.__cart.cpuRead(addr, readonly)
+        addr &= 0xFFFF
+        bCartRead, data = (self.__cart.cpuRead(addr, readonly)
+                          if self.__cart is not None else (False, 0))
         if bCartRead:
             pass
-        elif 0 < addr < 0x1fff:
+        elif 0x0000 <= addr <= 0x1FFF:
             # 8KB [$0000~$1FFF]: 2KB Ram and 3 * 2KB Mirror Ram
             data = self.cpuRam[addr & 0x07ff]
         elif 0x2000 <= addr <= 0x3fff:
             # 8KB [$2000~$3FFF]: 1024 Mirror * 8B PPU Resister
             data = self.ppu.cpuRead(addr & 0x0007, readonly)
-        return data
+        return data & 0xFF
 
     def insertCartridge(self, cart: Cartridge):
         self.__cart = cart
@@ -97,7 +111,8 @@ class Bus:
         self.__bCartInserted = True
 
     def reset(self):
-        self.__cart.reset()
+        if self.__cart is not None:
+            self.__cart.reset()
         self.cpu.reset()
         self.ppu.reset()
         self.__nSystemClockCounter = 0
@@ -118,7 +133,8 @@ class Bus:
                     if self.__nSystemClockCounter % 2 == 0:
                         self.dma_data = self.cpuRead(self.dma_page << 8 | self.dma_addr, False)
                     else:
-                        self.ppu.OAM[self.dma_addr] = self.dma_data
+                        self.ppu.write_oam_byte(self.ppu.oam_addr, self.dma_data)
+                        self.ppu.oam_addr += 1
                         self.dma_addr += 1
                         if self.dma_addr == 0x00:
                             self.dma_transfer = False
@@ -130,7 +146,7 @@ class Bus:
             self.ppu.nmi = False
             self.cpu.nmi()
 
-        if self.__cart.GetMapper().irqState():
+        if self.__cart is not None and self.__cart.GetMapper().irqState():
             self.__cart.GetMapper().irqClear()
             self.cpu.irq()
 

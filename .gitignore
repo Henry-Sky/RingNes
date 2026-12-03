@@ -36,6 +36,7 @@ Thumbs.db
 # Local emulator data and copyrighted ROM files
 Rom/
 roms/
+Roms/
 *.nes
 *.fds
 *.ips
@@ -44,6 +45,8 @@ roms/
 *.state
 
 # Local logs and scratch files
+logs/*
+!logs/README.md
 *.log
 *.tmp
 .tmp/

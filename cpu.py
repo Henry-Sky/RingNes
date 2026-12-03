@@ -3,13 +3,21 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-23
 """
 
-from utils import INSTRUCTION, FLAGS
+from utils import INSTRUCTION, FLAGS, UnsignedRegister
 
 
 class Cpu6502(object):
     """The 6502 CPU Emulation:
 
     """
+
+    a = UnsignedRegister(8)
+    x = UnsignedRegister(8)
+    y = UnsignedRegister(8)
+    stkp = UnsignedRegister(8)
+    status = UnsignedRegister(8)
+    pc = UnsignedRegister(16)
+    __addr_abs = UnsignedRegister(16)
 
     def __init__(self):
         """CPU Register
@@ -120,17 +128,6 @@ class Cpu6502(object):
     def clock(self):
         """Performs Clock Request"""
         if self.__cycles == 0:
-            self.pc &= 0x0000FFFF
-            self.a &= 0x000000FF
-            self.x &= 0x000000FF
-            self.y &= 0x000000FF
-            self.stkp &= 0x000000FF
-            self.status &= 0x000000FF
-            self.__fetched &= 0x000000FF
-            self.__temp &= 0x0000FFFF
-            self.__addr_abs &= 0x0000FFFF
-            self.__addr_rel &= 0x0000FFFF
-
             self.__opcode = self.__read(self.pc)
             self.__SetFlag(FLAGS.U, True)
             self.pc += 1
@@ -161,11 +158,11 @@ class Cpu6502(object):
 
     def __read(self, addr: int):
         """Read the data at an address without changing the state of the devices on bus"""
-        return self.__bus.cpuRead(addr, False)
+        return self.__bus.cpuRead(addr & 0xFFFF, False) & 0xFF
 
     def __write(self, addr: int, data: int):
         """Write a byte to the specified address"""
-        return self.__bus.cpuWrite(addr, data)
+        return self.__bus.cpuWrite(addr & 0xFFFF, data & 0xFF)
 
     def __fetch(self) -> int:
         if not self.__lookup[self.__opcode].addrmode == self.__IMP:
@@ -183,7 +180,7 @@ class Cpu6502(object):
 
     def __InitLookup(self):
         instruction_array = [
-            INSTRUCTION("BRK", self.__BRK, self.__IMM, 7),  # 0x00
+            INSTRUCTION("BRK", self.__BRK, self.__IMP, 7),  # 0x00
             INSTRUCTION("ORA", self.__ORA, self.__IZX, 6),  # 0x01
             INSTRUCTION("???", self.__XXX, self.__IMP, 2),  # 0x02
             INSTRUCTION("???", self.__XXX, self.__IMP, 8),  # 0x03
@@ -464,8 +461,9 @@ class Cpu6502(object):
         Directly specify an 8 bit constant within the instruction.
         :return: 0 cycle
         """
-        self.pc += 1
         self.__addr_abs = self.pc
+        # PC already points to the operand after the opcode fetch.
+        self.pc = (self.pc + 1) & 0xFFFF
         return 0
 
     def __ZP0(self) -> int:
@@ -510,7 +508,7 @@ class Cpu6502(object):
         self.__addr_rel = self.__read(self.pc)
         self.pc += 1
         if self.__addr_rel & 0x00000080:
-            self.__addr_rel |= 0x0000FF00
+            self.__addr_rel -= 0x100
         return 0
 
     def __ABS(self) -> int:
@@ -673,7 +671,8 @@ class Cpu6502(object):
         :return: 0 cycle
         """
         self.__fetch()
-        self.__temp = (self.__fetched << 1) & 0x000000FF
+        # Preserve bit 8 until carry has been calculated.
+        self.__temp = self.__fetched << 1
         self.__SetFlag(FLAGS.C, self.__temp & 0xFF00 > 0)
         self.__SetFlag(FLAGS.Z, self.__temp & 0x00FF == 0)
         self.__SetFlag(FLAGS.N, (self.__temp & 0x0080) > 0)
@@ -1138,6 +1137,7 @@ class Cpu6502(object):
         """
         self.stkp += 1
         self.status = self.__read(0x0100 + self.stkp)
+        self.__SetFlag(FLAGS.B, False)
         self.__SetFlag(FLAGS.U, True)
         return 0
 
@@ -1187,7 +1187,7 @@ class Cpu6502(object):
         self.stkp += 1
         self.status = self.__read(0x0100 + self.stkp)
         self.status &= ~FLAGS.B.value
-        self.status &= ~FLAGS.U.value
+        self.status |= FLAGS.U.value
         self.stkp += 1
         self.pc = self.__read(0x0100 + self.stkp)
         self.stkp += 1

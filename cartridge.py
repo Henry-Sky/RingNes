@@ -56,7 +56,8 @@ class Cartridge(object):
                 self.nPRGBanks = prg_rom_chunks
                 self.vPRGMemory = list(f.read(self.nPRGBanks * 16384))  # PRG SIZE = nPRG * 16KB
                 self.nCHRBanks = chr_rom_chunks
-                self.vCHRMemory = list(f.read(self.nCHRBanks * 8192))  # CHR SIZE = nCHR * 8KB
+                self.vCHRMemory = (list(f.read(self.nCHRBanks * 8192))
+                                   if self.nCHRBanks else bytearray(8192))
             elif nFileType == 2:
                 pass
 
@@ -86,6 +87,8 @@ class Cartridge(object):
         return self.bImageValid
 
     def cpuWrite(self, addr: int, data: int) -> bool:
+        addr &= 0xFFFF
+        data &= 0xFF
         flag, mapped_addr = self.pMapper.cpuMapWrite(addr, data)
         if flag:
             if mapped_addr == 0xFFFFFFFF:
@@ -97,18 +100,21 @@ class Cartridge(object):
             return False
 
     def cpuRead(self, addr: int, readonly: bool) -> (bool, int):
+        addr &= 0xFFFF
         flag, mapped_addr, data = self.pMapper.cpuMapRead(addr)
         if flag:
             if mapped_addr == 0xFFFFFFFF:
-                return True, data
+                return True, data & 0xFF
             else:
                 data = self.vPRGMemory[mapped_addr]
-                return True, data
+                return True, data & 0xFF
         else:
             return False, 0x00
 
     def ppuWrite(self, addr: int, data: int) -> bool:
-        flag, mapped_addr = self.pMapper.cpuMapWrite(addr, data)
+        addr &= 0x3FFF
+        data &= 0xFF
+        flag, mapped_addr = self.pMapper.ppuMapWrite(addr, data)
         if flag:
             self.vCHRMemory[mapped_addr] = data
             return True
@@ -116,6 +122,7 @@ class Cartridge(object):
             return False
 
     def ppuRead(self, addr: int) -> (bool, int):
+        addr &= 0x3FFF
         flag, mapped_addr = self.pMapper.ppuMapRead(addr)
         if flag:
             data = self.vCHRMemory[mapped_addr]

@@ -4,10 +4,13 @@ Date: 2024-06-18
 """
 
 from Mapper.mapper import Mapper
-from utils import MIRROR
+from utils import MIRROR, UnsignedRegister
 
 
 class Mapper_004(Mapper):
+    nIRQCounter = UnsignedRegister(8)
+    nIRQReload = UnsignedRegister(8)
+
     def __init__(self, prgBanks: int, chrBanks: int):
         super().__init__(prgBanks, chrBanks)
         # The extent RAM address $0x6000 ~ $0x7FFF
@@ -34,7 +37,7 @@ class Mapper_004(Mapper):
             mapped_addr = 0xFFFFFFFF
             data = self.vRAMStatic[addr & 0x1FFF]
             return True, mapped_addr, data
-        elif 0x8000 <= addr <= 0x9FFFF:
+        elif 0x8000 <= addr <= 0x9FFF:
             mapped_addr = self.pPRGBank[0] + (addr & 0x1FFF)
             return True, mapped_addr, 0x00
         elif 0xA000 <= addr <= 0xBFFF:
@@ -50,6 +53,7 @@ class Mapper_004(Mapper):
         return False, 0x00, 0x00
 
     def cpuMapWrite(self, addr: int, data: int) -> (bool, int):
+        data &= 0xFF
         if 0x6000 <= addr <= 0x7FFF:
             # Write to static ram on cartridge
             mapped_addr = 0xFFFFFFFF

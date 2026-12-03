@@ -4,10 +4,13 @@ Date: 2024-06-18
 """
 
 from Mapper.mapper import Mapper
-from utils import MIRROR
+from utils import MIRROR, UnsignedRegister
 
 
 class Mapper_001(Mapper):
+    nLoadRegister = UnsignedRegister(5)
+    nControlRegister = UnsignedRegister(5)
+
     def __init__(self, prgBanks: int, chrBanks: int):
         super().__init__(prgBanks, chrBanks)
         self.nCHRBankSelect4Lo = 0x00
@@ -47,6 +50,7 @@ class Mapper_001(Mapper):
             return False, 0x00, 0x00
 
     def cpuMapWrite(self, addr: int, data: int) -> (bool, int):
+        data &= 0xFF
         if 0x6000 <= addr <= 0x7FFF:
             mapped_addr = 0xFFFFFFFF
             self.vRAMStatic[addr & 0x1FFF] = data
