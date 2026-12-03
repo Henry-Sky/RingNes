@@ -17,7 +17,7 @@ CPU、PPU、系统总线、卡带解析和 Mapper 框架已经建立。CPU 已�
 - PPU 2C02 基础寄存器、VRAM、调色板、Name Table、Pattern Table 和 OAM 逻辑
 - CPU/PPU/卡带之间的系统总线及 OAM DMA 基础逻辑
 - iNES 卡带头、PRG/CHR 数据读取
-- Mapper 000、001、002、003、004、066 的实现或代码框架
+- Mapper 000、001、002、003、004 的实现或代码框架
 - Tkinter 调试显示原型
 - 标准 NES 手柄串行接口和 1P 键盘映射
 

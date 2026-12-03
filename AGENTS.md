@@ -28,7 +28,7 @@ python display.py path/to/game.nes   # 启动 Tkinter 显示原型
 python main.py path/to/game.nes      # 启动主入口原型
 ```
 
-当前尚未配置正式测试框架。不要将 `test.py` 视为测试套件；新增测试请放入 `tests/`。
+测试使用标准库 `unittest`，运行 `python -m unittest discover -s tests -v`。新增测试请放入 `tests/`；临时验证脚本使用 `tests/scratch_*.py`，不提交仓库。
 
 ## 编码风格与命名约定
 

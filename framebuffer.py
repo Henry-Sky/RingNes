@@ -28,7 +28,3 @@ class FrameBuffer(object):
             return self.ColData[y * self.width + x]
         else:
             return Pixel(0, 0, 0, 0)
-
-    def Clear(self, p: Pixel):
-        for a in self.ColData:
-            a = p

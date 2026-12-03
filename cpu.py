@@ -68,7 +68,6 @@ class Cpu6502(object):
         self.__opcode = 0x00  # instruction byte
         # Clock and Cycle
         self.__cycles = 0
-        self.__clock = 0
         # Instruction map
         self.__lookup = self.__InitLookup()
         # Device
@@ -168,8 +167,6 @@ class Cpu6502(object):
                          self.__lookup[self.__opcode].opname,
                          self.__lookup[self.__opcode].addrmode.__name__,
                          self.pc, self.__cycles)
-        # Update counter per clock
-        self.__clock += 1
         self.__cycles -= 1
 
     def complete(self) -> bool:
@@ -1356,12 +1353,3 @@ class Cpu6502(object):
         raise NotImplementedError(
             f"Unsupported CPU opcode ${self.__opcode:02X} "
             f"at ${(self.pc - 1) & 0xFFFF:04X}")
-
-    """disassembly function
-    
-    This function turns the binary insruction code into human readable form.
-    
-    """
-
-    def __disassemble(self, nstart: int, nstop: int):
-        pass

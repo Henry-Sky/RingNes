@@ -14,7 +14,7 @@ RingNes 是一个使用 Python 标准库实现的 NES（Nintendo Entertainment S
 - PPU 2C02 的寄存器、VRAM、调色板、背景和精灵渲染基础逻辑。
 - CPU/PPU/卡带之间的系统总线和 DMA 基础逻辑。
 - iNES 卡带头解析、PRG/CHR 数据加载。
-- Mapper 000、001、002、003、004、066 的代码框架或基础支持。
+- Mapper 000、001、002、003、004 的代码框架或基础支持。
 - 基于 Tkinter 的调试显示窗口原型。
 - 标准 NES 手柄的双端口串行协议及 1P 键盘映射。
 
@@ -53,7 +53,7 @@ PPU 应支持 CPU 对 `$2000-$2007` 寄存器的访问、VRAM 地址递增、VBl
 
 ### F-05 Mapper
 
-Mapper 应提供统一的 CPU/PPU 地址映射接口，并逐步完成 Mapper 000、001、002、003、004、066 的读写和 IRQ 行为。
+Mapper 应提供统一的 CPU/PPU 地址映射接口，并逐步完成 Mapper 000、001、002、003、004 的读写和 IRQ 行为。Mapper 066 尚未实现，列为后续扩展。
 
 验收标准：每种已声明支持的 Mapper 至少有一份 ROM 或单元测试覆盖；未支持的 Mapper 明确报告，不静默运行。
 

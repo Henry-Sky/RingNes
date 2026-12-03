@@ -1,7 +1,5 @@
 """Optional ROM loading checks and complete nestest CPU regression tests."""
 
-import contextlib
-import io
 from pathlib import Path
 import unittest
 import tempfile
@@ -48,8 +46,7 @@ class RomTests(unittest.TestCase):
 
     @unittest.skipUnless(NESTEST.is_file(), "Run python -m tests.download_roms first")
     def test_nestest_loads_as_nrom(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            cart = Cartridge(NESTEST)
+        cart = Cartridge(NESTEST)
         self.assertTrue(cart.ImageValid())
         self.assertEqual(cart.nMapperID, 0)
         self.assertEqual(len(cart.vPRGMemory), 16384)

@@ -1,5 +1,3 @@
-import contextlib
-import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -66,8 +64,7 @@ class CartridgeWidthTests(unittest.TestCase):
             prg = bytearray(16384)
             prg[-1] = 0x42
             rom.write_bytes(header + prg)
-            with contextlib.redirect_stdout(io.StringIO()):
-                cart = Cartridge(rom)
+            cart = Cartridge(rom)
             self.assertEqual(cart.cpuRead(0x1FFFF, True), (True, 0x42))
             self.assertTrue(cart.ppuWrite(0x5FFF, 0x1FF))
             self.assertEqual(cart.ppuRead(0x1FFF), (True, 0xFF))

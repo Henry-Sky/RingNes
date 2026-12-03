@@ -1,7 +1,5 @@
 """Hardware boundary regressions using a strict, unmirrored 64 KiB bus."""
 
-import contextlib
-import io
 import unittest
 
 from cpu import Cpu6502, Flags
@@ -33,11 +31,10 @@ class CpuWidthTests(unittest.TestCase):
         self.cpu.pc = pc
         for offset, value in enumerate(program):
             self.bus.memory[(pc + offset) & 0xFFFF] = value
-        with contextlib.redirect_stdout(io.StringIO()):
-            for clocks in range(1, 33):
-                self.cpu.clock()
-                if self.cpu.complete():
-                    return clocks
+        for clocks in range(1, 33):
+            self.cpu.clock()
+            if self.cpu.complete():
+                return clocks
         self.fail("CPU instruction did not complete")
 
     def flag(self, flag):

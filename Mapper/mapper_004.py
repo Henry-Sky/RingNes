@@ -34,7 +34,6 @@ class Mapper_004(Mapper):
 
         self.bIRQActive = False
         self.bIRQEnable = False
-        self.bIRQUpdate = False
         self.nIRQCounter = 0x0000
         self.nIRQReload = 0x00000
 

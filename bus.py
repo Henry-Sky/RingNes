@@ -3,50 +3,6 @@ Author: Henry-Sky <https://github.com/Henry-Sky>
 Date: 2024-06-18
 """
 
-"""Instruction
-
-table ref: https://www.cnblogs.com/xiayong123/archive/2011/08/14/3717572.html
-
-*****************************************************
-*                 system memory                     *
-*****************************************************
-*  $0000 ~ $07FF  *        NES 2KB RAM              *
-*****************************************************
-*  $0800 ~ $0FFF  *  2KB Mirror from [$0000~$07FF]  *
-*  $1000 ~ $17FF  *  2KB Mirror from [$0000~$07FF]  *
-*  $1800 ~ $1FFF  *  2KB Mirror from [$0000~$07FF]  *
-*****************************************************
-*  $2000 ~ $2007  *  8Byte for PPU Register         *
-*****************************************************
-*  $2008 ~ $3FFF  *  Mirror for PPU Register        *
-*****************************************************
-*  $4000 ~ $4013  *       pAPU Register             *
-*****************************************************
-*  $4014 ~ $4014  *    OAM-DMA Register             *
-*****************************************************
-*                  ETC ... ...                      *
-*****************************************************
-
-
-
-*****************************************************
-*                video memory                       *
-*****************************************************
-*  $0000 ~ $0FFF  *     Pattern Table 0 : 4KB       *
-*****************************************************
-*  $1000 ~ $1FFF  *     Pattern Table 1 : 4KB       *
-*****************************************************
-*  $2000 ~ $23BF  *     Name Table 0 : 960B         *
-*****************************************************
-*  $23C0 ~ $23FF  *     Attribute Table 0 : 64B     *
-*****************************************************
-*  $2700 ~ $27BF  *     Name Table 1 : 960B         *
-*****************************************************
-*  $27C0 ~ $27FF  *     Attribute Table 1 : 64B     *
-*****************************************************
-
-"""
-
 from cpu import Cpu6502
 from ppu import Ppu2c02
 from cartridge import Cartridge
@@ -70,7 +26,6 @@ class Bus:
         self.cpu = Cpu6502()
         self.cpu.connectBus(self)
         self.__cart = None
-        self.__bCartInserted = False
 
         self.dma_page = 0x00
         self.dma_addr = 0x00
@@ -127,7 +82,6 @@ class Bus:
     def insertCartridge(self, cart: Cartridge):
         self.__cart = cart
         self.ppu.connectCart(self.__cart)
-        self.__bCartInserted = True
 
     def reset(self):
         self.cpu_data_latch = 0

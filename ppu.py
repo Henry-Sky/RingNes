@@ -54,7 +54,6 @@ class Ppu2c02:
 
         self.nmi = False
         self.__nmi_output = False
-        self.scanline_trigger = False
         self.frame_complete = False
 
         # Internal communications

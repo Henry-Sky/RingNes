@@ -1,7 +1,5 @@
 """Exercise CPU instructions without the PPU or a third-party ROM."""
 
-import contextlib
-import io
 import unittest
 
 from cpu import Cpu6502, Flags
@@ -27,14 +25,13 @@ class CpuTests(unittest.TestCase):
     def run_program(self, program, instructions):
         self.bus.memory[0x8000:0x8000 + len(program)] = bytes(program)
         self.cpu.pc = 0x8000
-        with contextlib.redirect_stdout(io.StringIO()):
-            for _ in range(instructions):
-                for _ in range(20):
-                    self.cpu.clock()
-                    if self.cpu.complete():
-                        break
-                else:
-                    self.fail("Instruction did not finish within 20 CPU clocks")
+        for _ in range(instructions):
+            for _ in range(20):
+                self.cpu.clock()
+                if self.cpu.complete():
+                    break
+            else:
+                self.fail("Instruction did not finish within 20 CPU clocks")
 
     def test_reset_reads_little_endian_vector(self):
         self.bus.memory[0xFFFC:0xFFFE] = bytes([0x34, 0x82])
