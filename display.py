@@ -1,4 +1,4 @@
-"""Tkinter frame renderer. Emulation scheduling belongs to the main loop."""
+"""Tkinter frame renderer owned exclusively by the GUI process."""
 
 
 class Display:
@@ -33,6 +33,17 @@ class Display:
                    for pixel in frame.ColData[offset:offset + self.width]]
             rows.append("{" + " ".join(row) + "}")
         self.image.put(" ".join(rows))
+        self._present_image()
+
+    def draw_rgb(self, rgb):
+        """Upload a shared-frame snapshot without rebuilding Pixel objects."""
+        if len(rgb) != self.width * self.height * 3:
+            raise ValueError("RGB framebuffer size does not match the display")
+        header = f"P6\n{self.width} {self.height}\n255\n".encode("ascii")
+        self.image.configure(data=header + rgb, format="PPM")
+        self._present_image()
+
+    def _present_image(self):
         # Tk owns all image updates on the same thread as mainloop().
         self.scaled_image = (self.image if self.pixel_size == 1
                              else self.image.zoom(self.pixel_size))

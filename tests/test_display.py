@@ -26,3 +26,18 @@ class DisplayTests(unittest.TestCase):
         display = Display(Mock(), width=2, height=2, tk_module=Mock())
         with self.assertRaisesRegex(ValueError, "dimensions"):
             display.draw_frame(FrameBuffer(3, 2))
+
+    def test_rgb_snapshot_uploads_binary_ppm_without_pixel_objects(self):
+        tk = Mock()
+        display = Display(Mock(), width=2, height=1, pixel_size=1, tk_module=tk)
+        rgb = bytes((0, 10, 255, 255, 32, 0))
+        display.draw_rgb(rgb)
+        tk.PhotoImage.return_value.configure.assert_called_once_with(
+            data=b'P6\n2 1\n255\n' + rgb, format='PPM')
+        tk.PhotoImage.return_value.zoom.assert_not_called()
+        self.assertIs(display.scaled_image, display.image)
+
+    def test_rgb_snapshot_size_must_match_display(self):
+        display = Display(Mock(), width=2, height=1, tk_module=Mock())
+        with self.assertRaisesRegex(ValueError, 'size'):
+            display.draw_rgb(bytes(5))

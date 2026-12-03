@@ -1,4 +1,4 @@
-"""Tk event adapter; all controller and emulator updates stay on one thread."""
+"""GUI-thread key mapping that publishes button state and control commands."""
 
 from controller import Button
 
