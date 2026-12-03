@@ -1,4 +1,4 @@
-"""Optional real-ROM loading and complete nestest CPU regression tests."""
+"""Optional ROM loading checks and complete nestest CPU regression tests."""
 
 import contextlib
 import io
@@ -12,9 +12,26 @@ from tests.run_nestest import run_nestest
 
 NESTEST = Path(__file__).resolve().parents[1] / "Roms/nestest.nes"
 REFERENCE = NESTEST.with_suffix(".log")
+PPU_ROMS = [NESTEST.parent / f"ppu-{name}.nes"
+            for name in ("palette_ram", "sprite_ram", "vram_access")]
 
 
 class RomTests(unittest.TestCase):
+    @unittest.skipUnless(all(path.is_file() for path in PPU_ROMS),
+                         "Run python -m tests.download_roms --suite ppu first")
+    def test_prepared_ppu_roms_load_as_nrom_with_chr_ram(self):
+        for path in PPU_ROMS:
+            with self.subTest(rom=path.name):
+                cart = Cartridge(path)
+                self.assertTrue(cart.ImageValid())
+                self.assertEqual(cart.nMapperID, 0)
+                self.assertEqual(cart.nPRGBanks, 1)
+                self.assertEqual(cart.nCHRBanks, 0)
+                self.assertEqual(len(cart.vCHRMemory), 8192)
+                entry = (cart.cpuRead(0xFFFC, True)[1]
+                         | (cart.cpuRead(0xFFFD, True)[1] << 8))
+                self.assertGreaterEqual(entry, 0x8000)
+
     @unittest.skipUnless(NESTEST.is_file() and REFERENCE.is_file(),
                          "Run python -m tests.download_roms first")
     def test_full_nestest_trace_registers_cycles_and_success_codes(self):

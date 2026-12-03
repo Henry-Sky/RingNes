@@ -17,6 +17,12 @@ python -m unittest discover -s tests -v
 - `test_main.py`：启动事件循环、分段推进、暂停/继续、复位、错误停止和关闭清理。
 - `test_display.py`：图像上传、缩放、帧尺寸校验；可在无 Tk 的环境中运行。
 - `test_unofficial_cpu.py`：80 个非官方操作码的长度、寻址、周期、写回和标志位。
+- `test_ppu_behavior.py`：PPU 正常行为和已修复缺陷的回归；原有 15 项
+  expected failure 已全部转为普通测试，涵盖精灵、NMI、镜像和帧边界。
+- `test_ppu_capture.py`：无 GUI 帧缓冲 PNG 导出的尺寸、像素和校验值。
+
+PPU 审查发现、四批修复记录、基础 ROM 验收与剩余范围见
+[PPU_TEST_PLAN.md](PPU_TEST_PLAN.md)。
 
 根目录的 `test.py` 是本地调试脚本，不属于本测试套件。
 
@@ -28,9 +34,11 @@ kevtris 的 nestest 验证 CPU。下载 ROM、原始说明及 Nintendulator 参�
 
 ```bash
 python -m tests.download_roms
+python -m tests.download_roms --suite ppu  # 基础 PPU ROM 及原作者说明
 ```
 
 资源直接保存到 `Roms/`：`nestest.nes`、`nestest.txt` 和 `nestest.log`。
+PPU 资源使用 `ppu-` 前缀，保留原有扁平目录；`--suite all` 下载两组资源。
 整个 `Roms/` 已被 Git 忽略。
 下载器固定镜像版本并验证 SHA-256；已有文件校验通过时不重复联网。
 来源为 Nesdev 列出的

@@ -60,6 +60,7 @@ class Bus:
 
     def __init__(self):
         self.__nSystemClockCounter = 0
+        self.__nmi_pending = False
         self.cpuRam = bytearray(2 * 1024)  # $0000 ~ $07FF NES 2KB RAM
         self.ppu = Ppu2c02()
         self.cpu = Cpu6502()
@@ -116,6 +117,7 @@ class Bus:
         self.cpu.reset()
         self.ppu.reset()
         self.__nSystemClockCounter = 0
+        self.__nmi_pending = False
         self.dma_page = 0x00
         self.dma_addr = 0x00
         self.dma_data = 0x00
@@ -124,6 +126,9 @@ class Bus:
 
     def clock(self):
         self.ppu.clock()
+        if self.ppu.nmi:
+            self.ppu.nmi = False
+            self.__nmi_pending = True
         if self.__nSystemClockCounter % 3 == 0:
             if self.dma_transfer:
                 if self.dma_dummy:
@@ -140,11 +145,12 @@ class Bus:
                             self.dma_transfer = False
                             self.dma_dummy = True
             else:
+                # Latch edges during instructions/DMA; service at the next
+                # CPU instruction boundary rather than interrupting mid-cycle.
+                if self.__nmi_pending and self.cpu.complete():
+                    self.cpu.nmi()
+                    self.__nmi_pending = False
                 self.cpu.clock()
-
-        if self.ppu.nmi:
-            self.ppu.nmi = False
-            self.cpu.nmi()
 
         if self.__cart is not None and self.__cart.GetMapper().irqState():
             self.__cart.GetMapper().irqClear()

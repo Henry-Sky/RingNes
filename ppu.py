@@ -16,6 +16,7 @@ class Ppu2c02:
     address_latch = UnsignedRegister(1)
     oam_addr = UnsignedRegister(8)
     ppu_data_buffer = UnsignedRegister(8)
+    io_latch = UnsignedRegister(8)
     __control = UnsignedRegister(8)
     __mask = UnsignedRegister(8)
     __status = UnsignedRegister(8)
@@ -37,11 +38,13 @@ class Ppu2c02:
         self.__cart = None
 
         self.nmi = False
+        self.__nmi_output = False
         self.scanline_trigger = False
         self.frame_complete = False
 
         # Internal communications
         self.ppu_data_buffer = 0x00
+        self.io_latch = 0
         self.address_latch = 0x00
         self.fine_x = 0
 
@@ -116,8 +119,8 @@ class Ppu2c02:
 
         self.palScreen = PalInit()
         self.sprScreen = Sprite(256, 240)
-        self.sprNameTable = [Sprite(256, 240)] * 2
-        self.sprPatternTable = [Sprite(128, 128)] * 2
+        self.sprNameTable = [Sprite(256, 240) for _ in range(2)]
+        self.sprPatternTable = [Sprite(128, 128) for _ in range(2)]
 
         # 2KB = 2 * (960B[NameTable] + 64B[AttributeTable])
         self.__tblName = [bytearray(1024) for _ in range(2)]
@@ -187,7 +190,7 @@ class Ppu2c02:
                     tile_lsb = self.ppuRead(i * 0x1000 + nOffset + row + 0x0000)
                     tile_msb = self.ppuRead(i * 0x1000 + nOffset + row + 0x0008)
                     for col in range(8):
-                        pixel = (tile_lsb & 0x01) + (tile_msb & 0x01)
+                        pixel = (tile_lsb & 1) | ((tile_msb & 1) << 1)
                         tile_lsb >>= 1
                         tile_msb >>= 1
                         self.sprPatternTable[i].SetPixel(
@@ -212,6 +215,16 @@ class Ppu2c02:
         # Do not present a stale completed frame or deliver a pre-reset NMI.
         self.frame_complete = False
         self.nmi = False
+        self.__nmi_output = False
+        self.__control = 0
+        self.__mask = 0
+        self.io_latch = 0
+        self.odd_frame = False
+        self.sprite_count = 0
+        self.sprite_shifter_pattern_lo = [0] * 8
+        self.sprite_shifter_pattern_hi = [0] * 8
+        self.bSpriteZEroHitPossible = False
+        self.bSpriteZeroBeingRendered = False
         self.fine_x = 0x00
         self.address_latch = 0x00
         self.ppu_data_buffer = 0x00
@@ -232,8 +245,11 @@ class Ppu2c02:
     def cpuWrite(self, addr: int, data: int):
         addr &= 0x07
         data &= 0xFF
+        # Even writes to read-only ports charge the PPU I/O bus latch.
+        self.io_latch = data
         if addr == 0x0000:  # Control
             self.__control = data
+            self.__update_nmi_output()
             self.tram_addr = (self.tram_addr & ~0x0C00) | ((data & 0x03) << 10)
         elif addr == 0x0001:  # Mask
             self.__mask = data
@@ -271,7 +287,7 @@ class Ppu2c02:
             pass
 
     def read_oam_byte(self, addr):
-        """OAM has 256 byte addresses, grouped into 64 four-byte sprites."""
+        """Raw internal OAM view; CPU port reads mask unused attribute bits."""
         addr &= 0xFF
         field = ("y", "id", "attribute", "x")[addr & 3]
         return getattr(self.OAM[addr >> 2], field)
@@ -281,75 +297,59 @@ class Ppu2c02:
         field = ("y", "id", "attribute", "x")[addr & 3]
         setattr(self.OAM[addr >> 2], field, data & 0xFF)
 
+    def __update_nmi_output(self):
+        # nmi is an edge latch consumed by Bus; __nmi_output tracks the line.
+        output = bool(self.__status & self.__control & 0x80)
+        if output and not self.__nmi_output:
+            self.nmi = True
+        self.__nmi_output = output
+
     def cpuRead(self, addr: int, readonly: bool) -> int:
-        """
-        :param addr: The cpu readable address: $0x0000 ~ $0x0007
-        :param readonly: If true do read without changing, only in debug mode
-        :return: The data of ppu data buffer
-        """
-        addr &= 0x07
-        data = 0x00
-        if readonly:
-            """
-            Reading behavior could affect the ppu contents，
-            Hence it，we set the readonly option
-            The option is used for reading without changing its status
-            This is really only used for debug mode !
-            """
-            if addr == 0x0000:  # Control
-                data = self.__control
-            elif addr == 0x0001:  # Mask
-                data = self.__mask
-            elif addr == 0x0002:  # Status
-                data = self.__status
-            elif addr == 0x0003:  # OAM Address
-                pass
-            elif addr == 0x0004:  # OAM Data
-                data = self.read_oam_byte(self.oam_addr)
-            elif addr == 0x0005:  # Scroll
-                pass
-            elif addr == 0x0006:  # PPU Address
-                pass
-            elif addr == 0x0007:  # PPU Data
-                pass
-        else:
-            """
-            Note that not all registers are capable of being reading
-            So they just return 0x00
-            """
-            if addr == 0x0000:
-                # Control : Not readable
-                pass
-            elif addr == 0x0001:
-                # Mask : Not readable
-                pass
-            elif addr == 0x0002:
-                """
-                Only the top three bits contain status information
-                Some game may use the bottom 5 bits "noise" as valid data
-                """
-                data = self.__status & 0xE0 | (self.ppu_data_buffer & 0x1F)
-                # Clear the vertical blanking flag
-                self.__status &= 0x7F
+        """Read the CPU port; debugger reads do not alter PPU state."""
+        addr &= 7
+        if readonly and addr in (0, 1):
+            return self.__control if addr == 0 else self.__mask
+        data = self.io_latch
+        if addr == 2:
+            data = (self.__status & 0xE0) | (self.io_latch & 0x1F)
+            if not readonly:
+                self.__status &= ~0x80
                 self.address_latch = 0
-            elif addr == 0x0003:
-                pass
-            elif addr == 0x0004:
-                data = self.read_oam_byte(self.oam_addr)
-            elif addr == 0x0005:
-                pass
-            elif addr == 0x0006:
-                pass
-            elif addr == 0x0007:
-                data = self.ppu_data_buffer
-                self.ppu_data_buffer = self.ppuRead(self.vram_addr)
-                if (self.vram_addr & 0x3FFF) >= 0x3F00:
-                    data = self.ppu_data_buffer
-                    self.ppu_data_buffer = self.ppuRead(self.vram_addr - 0x1000)
+                self.__update_nmi_output()
+        elif addr == 4:
+            data = self.read_oam_byte(self.oam_addr)
+            if self.oam_addr & 3 == 2:
+                data &= 0xE3
+        elif addr == 7:
+            address = self.vram_addr & 0x3FFF
+            data = self.ppu_data_buffer
+            if address >= 0x3F00:
+                data = self.ppuRead(address) | (self.io_latch & 0xC0)
+            if not readonly:
+                # Palette reads return immediately but still refill from the
+                # underlying nametable, not the mirrored palette location.
+                self.ppu_data_buffer = self.ppuRead(
+                    address - 0x1000 if address >= 0x3F00 else address)
                 self.vram_addr += 32 if self.__control & 0x04 else 1
-            else:
-                pass
+        if not readonly:
+            self.io_latch = data
         return data
+
+    def __nametable_location(self, addr):
+        """Resolve all four logical tables identically for reads and writes."""
+        mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
+        table = (addr & 0x0FFF) >> 10
+        if mirror == MIRROR.VERTICAL:
+            table &= 1
+        elif mirror == MIRROR.HORIZONTAL:
+            table >>= 1
+        elif mirror == MIRROR.ONESCREEN_LO:
+            table = 0
+        elif mirror == MIRROR.ONESCREEN_HI:
+            table = 1
+        else:
+            raise NotImplementedError(f"Unsupported nametable mirror: {mirror}")
+        return table, addr & 0x03FF
 
     def ppuRead(self, addr: int, readonly=False) -> int:
         """
@@ -373,26 +373,8 @@ class Ppu2c02:
         elif 0x0000 <= addr <= 0x1FFF:
             data = self.__tblPattern[(addr & 0x1000) >> 12][addr & 0x0FFF]
         elif 0x2000 <= addr <= 0x3EFF:
-            addr &= 0x0FFF
-            mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
-            if mirror == MIRROR.VERTICAL:
-                if 0x0000 <= addr <= 0x03FF:
-                    data = self.__tblName[0][addr & 0x03FF]
-                elif 0x0400 <= addr <= 0x07FF:
-                    data = self.__tblName[1][addr & 0x03FF]
-                elif 0x0800 <= addr <= 0x0BFF:
-                    data = self.__tblName[0][addr & 0x03FF]
-                elif 0x0c00 <= addr <= 0x0FFF:
-                    data = self.__tblName[1][addr & 0x03FF]
-            elif mirror == MIRROR.HORIZONTAL:
-                if 0x0000 <= addr <= 0x03FF:
-                    data = self.__tblName[0][addr & 0x03FF]
-                elif 0x0400 <= addr <= 0x07ff:
-                    data = self.__tblName[0][addr & 0x03FF]
-                elif 0x0800 <= addr <= 0x0bff:
-                    data = self.__tblName[1][addr & 0x03FF]
-                elif 0x0c00 <= addr <= 0x0FFF:
-                    data = self.__tblName[1][addr & 0x03FF]
+            table, offset = self.__nametable_location(addr)
+            data = self.__tblName[table][offset]
         elif 0x3F00 <= addr <= 0x3FFF:
             addr &= 0x001f
             if addr == 0x0010:
@@ -427,26 +409,8 @@ class Ppu2c02:
         elif 0x0000 <= addr <= 0x1FFF:
             self.__tblPattern[(addr & 0x1000) >> 12][addr & 0x0FFF] = data
         elif 0x2000 <= addr <= 0x3EFF:
-            addr &= 0x0FFF
-            mirror = self.__cart.Mirror() if self.__cart else MIRROR.HORIZONTAL
-            if mirror == MIRROR.VERTICAL:
-                if 0x0000 <= addr <= 0x03FF:
-                    self.__tblName[0][addr & 0x03FF] = data
-                elif 0x0400 <= addr <= 0x07ff:
-                    self.__tblName[1][addr & 0x03FF] = data
-                elif 0x0800 <= addr <= 0x0Bff:
-                    self.__tblName[0][addr & 0x03FF] = data
-                elif 0x0c00 <= addr <= 0x0FFF:
-                    self.__tblName[1][addr & 0x03FF] = data
-            elif mirror == MIRROR.HORIZONTAL:
-                if 0x0000 <= addr <= 0x03FF:
-                    self.__tblName[0][addr & 0x03FF] = data
-                elif 0x0400 <= addr <= 0x07FF:
-                    self.__tblName[0][addr & 0x03FF] = data
-                elif 0x0800 <= addr <= 0x0BFF:
-                    self.__tblName[1][addr & 0x03FF] = data
-                elif 0x0C00 <= addr <= 0x0FFF:
-                    self.__tblName[1][addr & 0x03FF] = data
+            table, offset = self.__nametable_location(addr)
+            self.__tblName[table][offset] = data
         elif 0x3F00 <= addr <= 0x3FFF:
             addr &= 0x001F
             if addr == 0x0010:
@@ -538,13 +502,10 @@ class Ppu2c02:
                             self.sprite_shifter_pattern_hi[x] << 1) & 0xFF
 
         if -1 <= self.__scanline < 240:
-            if (self.__scanline == 0 and self.__cycle == 0 and self.odd_frame
-                    and ((self.__mask & (1 << 3)) or (self.__mask & (1 << 4)))):
-                self.__cycle = 1
-
             if self.__cycle == 1 and self.__scanline == -1:
                 # Effectively start of new frame, so clear vertical blank flag
                 self.__status &= ~0xE0  # Clear vblank, overflow and sprite hit.
+                self.__update_nmi_output()
                 for i in range(8):
                     self.sprite_shifter_pattern_lo[i] = 0
                     self.sprite_shifter_pattern_hi[i] = 0
@@ -622,20 +583,23 @@ class Ppu2c02:
                 nOAMEntry = 0
                 self.bSpriteZEroHitPossible = False
 
-                while nOAMEntry < 64 and self.sprite_count < 9:
+                while nOAMEntry < 64 and self.__mask & 0x18:
                     diff = self.__scanline - self.OAM[nOAMEntry].y
 
-                    if 0 <= diff < (16 if self.__control & 0x00000020 else 8) and self.sprite_count < 8:
+                    if 0 <= diff < (16 if self.__control & 0x20 else 8):
                         if self.sprite_count < 8:
                             if nOAMEntry == 0:
                                 self.bSpriteZEroHitPossible = True
                             sprite = self.OAM[nOAMEntry]
                             self.spriteScanline[self.sprite_count] = TILE(
                                 sprite.y, sprite.id, sprite.attribute, sprite.x)
-                        self.sprite_count += 1
+                            self.sprite_count += 1
+                        else:
+                            # Latch ordinary ninth-sprite overflow. The silicon
+                            # diagonal evaluation bug requires a finer pipeline.
+                            self.__status |= 0x20
+                            break
                     nOAMEntry += 1
-
-                self.__status &= 0b11011111 if self.sprite_count >= 8 else 0xFF
 
             if self.__cycle == 340:
 
@@ -698,8 +662,7 @@ class Ppu2c02:
         if 241 <= self.__scanline < 261:
             if self.__scanline == 241 and self.__cycle == 1:
                 self.__status |= 0b10000000
-                if self.__control & 0b10000000:
-                    self.nmi = True
+                self.__update_nmi_output()
 
         # Background
         bg_pixel = 0x00
@@ -722,8 +685,8 @@ class Ppu2c02:
         fg_palette = 0x00
         fg_priority = 0x00
 
-        if self.__mask & 0x10 or self.__cycle >= 9:
-            self.bSpriteZeroBeingRendered = False
+        self.bSpriteZeroBeingRendered = False
+        if self.__mask & 0x10 and (self.__mask & 0x04 or self.__cycle >= 9):
             for i in range(self.sprite_count):
                 if self.spriteScanline[i].x == 0:
                     fg_pixel_lo = (self.sprite_shifter_pattern_lo[i] & 0x80) > 0
@@ -736,6 +699,9 @@ class Ppu2c02:
                     if fg_pixel != 0:
                         if i == 0:
                             self.bSpriteZeroBeingRendered = True
+                        # OAM order wins before the selected sprite's priority
+                        # bit is compared with the background.
+                        break
 
         # Combine sprite and background
         pixel = 0x00
@@ -758,20 +724,29 @@ class Ppu2c02:
                 palette = bg_palette
 
             if self.bSpriteZEroHitPossible and self.bSpriteZeroBeingRendered:
-                if self.__mask & 0x80 and self.__mask & 0x10:
-                    if not (self.__mask & 0x02 or self.__mask & 0x04):
-                        if 9 <= self.__cycle < 258:
-                            self.__status |= 0b01000000
-                    else:
-                        if 1 <= self.__cycle < 258:
-                            self.__status |= 0b01000000
+                # Both opaque pixels have already passed their enable/left
+                # clipping gates. Priority does not affect sprite-zero hits.
+                if (self.__mask & 0x18 == 0x18
+                        and 0 <= self.__scanline < 240
+                        and 1 <= self.__cycle <= 255):
+                    self.__status |= 0x40
 
-        self.sprScreen.SetPixel(self.__cycle - 1, self.__scanline, self.GetColourFromPaletteRam(palette, pixel))
+        if 0 <= self.__scanline < 240 and 1 <= self.__cycle <= 256:
+            self.sprScreen.SetPixel(
+                self.__cycle - 1, self.__scanline,
+                self.GetColourFromPaletteRam(palette, pixel))
 
         self.__cycle += 1
-        if self.__mask & 0x08 and self.__mask & 0x10:
+        if self.__cart is not None and self.__mask & 0x18:
             if self.__cycle == 260 and self.__scanline < 240:
                 self.__cart.GetMapper().scanline()
+
+        # NTSC rendering skips dot 340 at the end of odd pre-render lines,
+        # so visible scanline 0 still begins at dot 0 in both frame parities.
+        if (self.__scanline == -1 and self.__cycle == 340
+                and self.odd_frame and self.__mask & 0x18):
+            self.__cycle = 0
+            self.__scanline = 0
 
         if self.__cycle >= 341:
             self.__cycle = 0

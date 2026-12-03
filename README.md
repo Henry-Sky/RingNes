@@ -86,6 +86,7 @@ RingNes/
 
 ```bash
 python -m tests.download_roms              # 下载并校验本地 nestest 资源
+python -m tests.download_roms --suite ppu  # 准备基础 PPU ROM
 python -m unittest discover -s tests -v    # 运行测试
 python -m tests.run_nestest                # 完整执行 CPU 测试并输出日志
 ```
@@ -94,6 +95,14 @@ python -m tests.run_nestest                # 完整执行 CPU 测试并输出日
 ROM 或参考日志缺失时跳过对应的 ROM 测试；资源齐全时，单元测试会自动执行
 完整 nestest 回归。也可独立运行完整 CPU 验证，将结果和日志写入 `logs/`；
 发现差异后继续执行至 ROM 返回或达到安全上限，通过时退出码为 0，失败为 1。
+
+PPU 审查中的 15 项缺陷复现已全部转为通过的普通测试；三个基础 blargg PPU ROM
+已通过画面验收。分批修复、测试结果和剩余兼容性范围见
+[PPU 测试计划](tests/PPU_TEST_PLAN.md)。可通过以下命令运行并导出结果截图：
+
+```bash
+python -m tests.run_ppu_rom Roms/ppu-palette_ram.nes --frames 60
+```
 
 ## 参考资料
 
