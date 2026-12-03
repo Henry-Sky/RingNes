@@ -28,7 +28,8 @@ python -m unittest discover -s tests -v
 PPU 审查发现、四批修复记录、基础 ROM 验收与剩余范围见
 [PPU_TEST_PLAN.md](PPU_TEST_PLAN.md)。
 
-根目录的 `test.py` 是本地调试脚本，不属于本测试套件。
+临时验证脚本也放在本目录，使用 `scratch_*.py` 命名；此类脚本不被自动测试发现，
+并已被 Git 忽略。正式回归测试使用 `test_*.py`，不在根目录放临时测试脚本。
 
 ## 测试 ROM
 

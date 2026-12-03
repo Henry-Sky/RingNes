@@ -108,6 +108,7 @@ python -m tests.run_nestest                # 完整执行 CPU 测试并输出日
 ```
 
 测试使用标准库 `unittest`，详细覆盖范围和 ROM 来源见 [tests/README.md](tests/README.md)。
+临时脚本统一放在 `tests/scratch_*.py`，不纳入自动回归或 Git。
 ROM 或参考日志缺失时跳过对应的 ROM 测试；资源齐全时，单元测试会自动执行
 完整 nestest 回归。也可独立运行完整 CPU 验证，将结果和日志写入 `logs/`；
 发现差异后继续执行至 ROM 返回或达到安全上限，通过时退出码为 0，失败为 1。

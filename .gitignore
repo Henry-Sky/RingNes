@@ -51,5 +51,5 @@ logs/*
 *.tmp
 .tmp/
 
-# Local scratch script
-test.py
+# Local scratch scripts (keep under tests/)
+tests/scratch_*.py
