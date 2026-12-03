@@ -222,11 +222,17 @@ class Ppu2c02:
         return self.sprPatternTable[i]
 
     def GetColourFromPaletteRam(self, palette: int, pixel: int) -> Pixel:
+        """Read one of the eight palettes without routing internal RAM to CHR.
+
+        Resolve the current RAM value and grayscale bit for each pixel, so
+        mid-scanline palette/mask writes do not recolor earlier pixels.
+        CPU PPUDATA reads retain their separate buffering and latch path.
         """
-        Taking a specified palette and pixel index
-        Return the appropriate screen colour
-        """
-        return self.palScreen[self.ppuRead(0x3F00 + (palette << 2) + pixel) & 0x3F]
+        address = ((palette << 2) + pixel) & 0x1F
+        if address & 0x13 == 0x10:
+            address &= 0x0F
+        color = self.__tblPalette[address]
+        return self.palScreen[color & (0x30 if self.__mask & 1 else 0x3F)]
 
     def connectCart(self, cart: Cartridge):
         self.__cart = cart
@@ -682,76 +688,77 @@ class Ppu2c02:
                 self.__status |= 0b10000000
                 self.__update_nmi_output()
 
-        # Background
-        bg_pixel = 0x00
-        bg_palette = 0x00
-        if mask & 0x08:
-            if mask & 0x02 or cycle >= 9:
-                bit_mux = 0x8000 >> self.fine_x
-                p0_pixel = 1 if (self.bg_shifter_pattern_lo & bit_mux) > 0 else 0
-                p1_pixel = 1 if (self.bg_shifter_pattern_hi & bit_mux) > 0 else 0
-
-                bg_pixel = (p1_pixel << 1) | p0_pixel
-
-                bg_pal0 = (self.bg_shifter_attrib_lo & bit_mux) > 0
-                bg_pal1 = (self.bg_shifter_attrib_hi & bit_mux) > 0
-
-                bg_palette = (bg_pal1 << 1) | bg_pal0
-
-        # Foreground
-        fg_pixel = 0x00
-        fg_palette = 0x00
-        fg_priority = 0x00
-
         self.bSpriteZeroBeingRendered = False
-        if mask & 0x10 and (mask & 0x04 or cycle >= 9):
-            for i in range(self.sprite_count):
-                sprite = self.spriteScanline[i]
-                if sprite.x == 0:
-                    fg_pixel_lo = (self.sprite_shifter_pattern_lo[i] & 0x80) > 0
-                    fg_pixel_hi = (self.sprite_shifter_pattern_hi[i] & 0x80) > 0
-                    fg_pixel = (fg_pixel_hi << 1) | fg_pixel_lo
+        # Only compose visible pixels. Fetches, scroll, sprite evaluation and
+        # VBlank/NMI above still run at their original dots.
+        if 0 <= scanline < 240 and 1 <= cycle <= 256:
+            # Background
+            bg_pixel = 0x00
+            bg_palette = 0x00
+            if mask & 0x08:
+                if mask & 0x02 or cycle >= 9:
+                    bit_mux = 0x8000 >> self.fine_x
+                    p0_pixel = 1 if (self.bg_shifter_pattern_lo & bit_mux) > 0 else 0
+                    p1_pixel = 1 if (self.bg_shifter_pattern_hi & bit_mux) > 0 else 0
 
-                    attribute = sprite.attribute
-                    fg_palette = (attribute & 0x03) + 0x04
-                    fg_priority = (attribute & 0x20) == 0
+                    bg_pixel = (p1_pixel << 1) | p0_pixel
 
-                    if fg_pixel != 0:
-                        if i == 0:
-                            self.bSpriteZeroBeingRendered = True
-                        # OAM order wins before the selected sprite's priority
-                        # bit is compared with the background.
-                        break
+                    if bg_pixel:
+                        bg_pal0 = (self.bg_shifter_attrib_lo & bit_mux) > 0
+                        bg_pal1 = (self.bg_shifter_attrib_hi & bit_mux) > 0
+                        bg_palette = (bg_pal1 << 1) | bg_pal0
 
-        # Combine sprite and background
-        pixel = 0x00
-        palette = 0x00
-        if bg_pixel == 0 and fg_pixel == 0:
+            # Foreground
+            fg_pixel = 0x00
+            fg_palette = 0x00
+            fg_priority = 0x00
+
+            if mask & 0x10 and (mask & 0x04 or cycle >= 9):
+                for i in range(self.sprite_count):
+                    sprite = self.spriteScanline[i]
+                    if sprite.x == 0:
+                        fg_pixel_lo = (self.sprite_shifter_pattern_lo[i] & 0x80) > 0
+                        fg_pixel_hi = (self.sprite_shifter_pattern_hi[i] & 0x80) > 0
+                        fg_pixel = (fg_pixel_hi << 1) | fg_pixel_lo
+
+                        if fg_pixel != 0:
+                            attribute = sprite.attribute
+                            fg_palette = (attribute & 0x03) + 0x04
+                            fg_priority = (attribute & 0x20) == 0
+                            if i == 0:
+                                self.bSpriteZeroBeingRendered = True
+                            # OAM order wins before the selected sprite's priority
+                            # bit is compared with the background.
+                            break
+
+            # Combine sprite and background
             pixel = 0x00
             palette = 0x00
-        elif bg_pixel == 0 and fg_pixel > 0:
-            pixel = fg_pixel
-            palette = fg_palette
-        elif bg_pixel > 0 and fg_pixel == 0:
-            pixel = bg_pixel
-            palette = bg_palette
-        elif bg_pixel > 0 and fg_pixel > 0:
-            if fg_priority:
+            if bg_pixel == 0 and fg_pixel == 0:
+                pixel = 0x00
+                palette = 0x00
+            elif bg_pixel == 0 and fg_pixel > 0:
                 pixel = fg_pixel
                 palette = fg_palette
-            else:
+            elif bg_pixel > 0 and fg_pixel == 0:
                 pixel = bg_pixel
                 palette = bg_palette
+            elif bg_pixel > 0 and fg_pixel > 0:
+                if fg_priority:
+                    pixel = fg_pixel
+                    palette = fg_palette
+                else:
+                    pixel = bg_pixel
+                    palette = bg_palette
 
-            if self.bSpriteZEroHitPossible and self.bSpriteZeroBeingRendered:
-                # Both opaque pixels have already passed their enable/left
-                # clipping gates. Priority does not affect sprite-zero hits.
-                if (mask & 0x18 == 0x18
-                        and 0 <= scanline < 240
-                        and 1 <= cycle <= 255):
-                    self.__status |= 0x40
+                if self.bSpriteZEroHitPossible and self.bSpriteZeroBeingRendered:
+                    # Both opaque pixels have already passed their enable/left
+                    # clipping gates. Priority does not affect sprite-zero hits.
+                    if (mask & 0x18 == 0x18
+                            and 0 <= scanline < 240
+                            and 1 <= cycle <= 255):
+                        self.__status |= 0x40
 
-        if 0 <= scanline < 240 and 1 <= cycle <= 256:
             self.sprScreen.SetPixel(
                 cycle - 1, scanline,
                 self.GetColourFromPaletteRam(palette, pixel))

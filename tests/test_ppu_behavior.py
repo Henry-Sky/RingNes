@@ -58,6 +58,50 @@ class PpuFixture(unittest.TestCase):
 
 
 class PpuBehaviorTests(PpuFixture):
+    def test_render_palette_matches_mirrored_bus_reads_and_grayscale(self):
+        for value in range(64):
+            for index in range(32):
+                self.ppu.ppuWrite(0x3F00 + index, (value + index) & 0x3F)
+            for mask in (0, 1):
+                self.ppu.cpuWrite(1, mask)
+                for palette in range(8):
+                    for pixel in range(4):
+                        address = 0x3F00 + palette * 4 + pixel
+                        expected = self.ppu.palScreen[self.ppu.ppuRead(address)]
+                        self.assertIs(
+                            self.ppu.GetColourFromPaletteRam(palette, pixel),
+                            expected)
+
+    def test_mid_scanline_palette_and_grayscale_changes_keep_earlier_pixels(self):
+        self.phase(20, 1)
+        self.ppu.ppuWrite(0x3F00, 1)
+        self.ppu.clock()
+        self.ppu.ppuWrite(0x3F00, 0x21)
+        self.ppu.clock()
+        self.ppu.cpuWrite(1, 1)
+        self.ppu.clock()
+        frame = self.ppu.GetScreen()
+        self.assertIs(frame.GetPixel(0, 20), self.ppu.palScreen[1])
+        self.assertIs(frame.GetPixel(1, 20), self.ppu.palScreen[0x21])
+        self.assertIs(frame.GetPixel(2, 20), self.ppu.palScreen[0x20])
+
+    def test_nonvisible_dots_still_fetch_tiles_and_raise_vblank_nmi(self):
+        self.ppu.cpuWrite(1, 0x18)
+        self.phase(20, 321)
+        with (patch.object(self.ppu, 'ppuRead', return_value=0x25) as read,
+              patch.object(self.ppu.sprScreen, 'SetPixel') as draw):
+            self.ppu.clock()
+        self.assertEqual(self.ppu.bg_next_tile_id, 0x25)
+        self.assertIn(0x2000, [call.args[0] for call in read.call_args_list])
+        draw.assert_not_called()
+        self.ppu.cpuWrite(0, 0x80)
+        self.phase(241, 1)
+        with patch.object(self.ppu.sprScreen, 'SetPixel') as draw:
+            self.ppu.clock()
+        self.assertTrue(self.ppu.cpuRead(2, True) & 0x80)
+        self.assertTrue(self.ppu.nmi)
+        draw.assert_not_called()
+
     def test_nmi_enable_is_edge_sensitive_and_status_read_lowers_line(self):
         self.phase(241, 1)
         self.ppu.cpuWrite(0, 0x80)
