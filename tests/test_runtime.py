@@ -102,6 +102,34 @@ class RuntimeTests(unittest.TestCase):
         with self.core._frame_lock:
             self.assertIsNone(self.core.latest_frame())
 
+    def test_frame_notifications_are_coalesced_without_stalling_core(self):
+        self.core.start()
+        self.event('ready')
+        first = self.wait_for(self.core.latest_frame)
+
+        def progressed():
+            frame = self.core.latest_frame(first.sequence)
+            return frame and frame.sequence >= first.sequence + 3
+
+        # Deliberately consume no pipe events while multiple frames complete.
+        self.wait_for(progressed)
+        self.assertTrue(self.core._frame_pending.value)
+        self.core.set_paused(True)
+        events = []
+
+        def paused():
+            events.extend(self.core.poll_events())
+            return any(event['type'] == 'paused' for event in events)
+
+        self.wait_for(paused)
+        self.assertEqual(sum(event['type'] == 'frame' for event in events), 1)
+        self.assertFalse(self.core._frame_pending.value)
+        previous = self.core.latest_frame().sequence
+        self.core.set_paused(False)
+        self.wait_for(lambda: self.core.latest_frame(previous))
+        self.wait_for(lambda: self.core._frame_pending.value)
+        self.assertEqual(self.core.event_fileno(), self.core._connection.fileno())
+
     def test_invalid_rom_reports_error_and_child_exits(self):
         self.rom.write_bytes(b'bad')
         self.core.start()

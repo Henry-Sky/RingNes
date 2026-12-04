@@ -59,6 +59,67 @@ class MainTests(unittest.TestCase):
         self.screen.draw_rgb.assert_not_called()
         self.root.after.assert_called_once_with(self.app.POLL_MS, self.app._tick)
 
+    def test_pipe_notifications_wake_gui_and_keep_one_watchdog(self):
+        self.core.event_fileno.return_value = 42
+        self.app._watch_core()
+        self.root.createfilehandler.assert_called_once_with(
+            42, 2, self.app._on_core_ready)
+        self.app._after_id = 'old-watchdog'
+        self.app._on_core_ready(42, 2)
+        self.root.after_cancel.assert_called_once_with('old-watchdog')
+        self.root.after.assert_called_once_with(
+            self.app.WATCHDOG_MS, self.app._tick)
+        self.app.close()
+        self.root.deletefilehandler.assert_called_once_with(42)
+
+    def test_tk_without_file_handlers_keeps_polling(self):
+        self.root.createfilehandler = None
+        self.app._watch_core()
+        self.app._tick()
+        self.assertIsNone(self.app._event_fd)
+        self.root.after.assert_called_once_with(self.app.POLL_MS, self.app._tick)
+
+    def test_dead_worker_unwatches_pipe_before_restart(self):
+        self.core.event_fileno.side_effect = [42, 43]
+        self.app._watch_core()
+        self.core.is_alive = False
+        with self.assertLogs('main', level='ERROR'):
+            self.app._tick()
+        self.root.deletefilehandler.assert_called_once_with(42)
+        self.app.reset()
+        self.core.restart.assert_called_once()
+        self.assertEqual(self.app._event_fd, 43)
+
+    def test_nonthreaded_tk_wait_is_reduced_and_restored_on_close(self):
+        self.root.tk.call.return_value = ''  # Tcl 9 can omit the threaded flag.
+        module = Mock()
+        module.getbusywaitinterval.return_value = 20
+        with patch.dict('sys.modules', {'_tkinter': module}):
+            self.app._configure_tk_wait()
+        module.setbusywaitinterval.assert_called_once_with(2)
+        self.app.close()
+        self.app.close()
+        self.assertEqual([call.args[0] for call in
+                          module.setbusywaitinterval.call_args_list], [2, 20])
+
+    def test_threaded_tk_does_not_change_global_wait(self):
+        self.root.tk.call.return_value = ('threaded', '1')
+        self.root.tk.getboolean.return_value = True
+        module = Mock()
+        with patch.dict('sys.modules', {'_tkinter': module}):
+            self.app._configure_tk_wait()
+        module.getbusywaitinterval.assert_not_called()
+
+    def test_already_short_tk_wait_is_preserved(self):
+        self.root.tk.call.return_value = ('threaded', '0')
+        self.root.tk.getboolean.return_value = False
+        module = Mock()
+        module.getbusywaitinterval.return_value = 1
+        with patch.dict('sys.modules', {'_tkinter': module}):
+            self.app._configure_tk_wait()
+        self.app.close()
+        module.setbusywaitinterval.assert_not_called()
+
     def test_latest_snapshot_is_displayed_once_by_sequence(self):
         self.core.latest_frame.return_value = FrameSnapshot(7, b'pixels', 1.5)
         self.app._tick()

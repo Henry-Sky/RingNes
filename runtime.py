@@ -36,7 +36,8 @@ def _invalidate_frame(lock, valid, fps):
 
 
 def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
-              sequence, valid, fps, debug, log_path, backend='python'):
+              sequence, valid, fps, debug, log_path, backend='python',
+              frame_pending=None):
     """Only this process owns CPU/PPU/Bus. No Tk objects cross this boundary."""
     logger = logging.getLogger(__name__)
     try:
@@ -138,6 +139,14 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                         sequence.value += 1
                         valid.value = True
                         fps.value = current_fps
+                        notify = (frame_pending is not None
+                                  and not frame_pending.value)
+                        if notify:
+                            frame_pending.value = True
+                    if notify:
+                        # One outstanding notice bounds pipe storage even when
+                        # the GUI stops consuming. RGB stays in shared memory.
+                        connection.send({'type': 'frame'})
                     # Slow cores run continuously; fast cores are capped.
                     next_frame_at = max(next_frame_at + FRAME_SECONDS, now)
                 elif frame_clocks >= MAX_FRAME_CLOCKS:
@@ -190,6 +199,7 @@ class EmulatorProcess:
         self._sequence = ctx.RawValue('Q', 0)
         self._valid = ctx.RawValue('b', False)
         self._fps = ctx.RawValue('d', 0.0)
+        self._frame_pending = ctx.RawValue('b', False)
 
     @property
     def is_alive(self):
@@ -208,7 +218,7 @@ class EmulatorProcess:
             args=(self.rom_path, self._child_connection, self._stop,
                   self._buttons, self._pixels, self._frame_lock,
                   self._sequence, self._valid, self._fps,
-                  self.debug, self.log_path, self.backend),
+                  self.debug, self.log_path, self.backend, self._frame_pending),
             daemon=True)
         self._process.start()
         self._child_connection.close()
@@ -234,10 +244,18 @@ class EmulatorProcess:
         if not self._closed:
             try:
                 while self._connection.poll():
-                    events.append(self._connection.recv())
+                    event = self._connection.recv()
+                    if event['type'] == 'frame':
+                        with self._frame_lock:
+                            self._frame_pending.value = False
+                    events.append(event)
             except (EOFError, OSError):
                 pass
         return events
+
+    def event_fileno(self):
+        """Readable control/frame notices for Tk's Unix file handler."""
+        return self._connection.fileno()
 
     def latest_frame(self, previous_sequence=None):
         # Never make the UI wait for the core while it copies a frame.

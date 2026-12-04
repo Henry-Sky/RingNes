@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent
 
 class RingNES:
     POLL_MS = 8
+    WATCHDOG_MS = 250
+    TK_WAIT_MS = 2
 
     def __init__(self, rom_path, scale=2, debug=False, log_path=None,
                  backend='cython'):
@@ -34,6 +36,8 @@ class RingNES:
         self.paused = False
         self.exit_code = 0
         self._after_id = None
+        self._event_fd = None
+        self._tk_wait_restore = None
         self._closed = False
         self._ready = False
         self._failed = False
@@ -64,6 +68,7 @@ class RingNES:
                 except tk.TclError as error:
                     raise RuntimeError(f"Cannot open the Tkinter window: {error}") from error
             self.root = root
+            self._configure_tk_wait()
             self.screen = Display(root, pixel_size=self.scale)
             root.title(f"RingNes - {self.rom_path.name}")
             root.protocol("WM_DELETE_WINDOW", self.close)
@@ -71,6 +76,7 @@ class RingNES:
             self.keyboard.set_enabled(False)
             root.focus_set()
             self.core.start()
+            self._watch_core()
             self.running = True
             self._set_status()
             self._after_id = root.after(0, self._tick)
@@ -101,6 +107,40 @@ class RingNES:
         LOGGER.error("Emulation stopped: %s%s", message,
                      "\n" + details if details else "")
 
+    def _watch_core(self):
+        # Unix Tk can wake directly on the IPC pipe. Windows Tk falls back
+        # to polling; the watchdog still checks worker liveness on Unix.
+        handler = getattr(self.root, 'createfilehandler', None)
+        if handler is not None:
+            fd = self.core.event_fileno()
+            handler(fd, 2, self._on_core_ready)  # tkinter.READABLE
+            self._event_fd = fd
+
+    def _configure_tk_wait(self):
+        # _tkinter polls non-threaded Tcl with a default 20 ms sleep. Some
+        # Tcl 9 builds omit this platform flag and take that same path.
+        # A 20 ms sleep alone exceeds the budget for a 60 Hz display.
+        platform = self.root.tk.call('array', 'get', 'tcl_platform', 'threaded')
+        if platform and self.root.tk.getboolean(
+                self.root.tk.call('set', 'tcl_platform(threaded)')):
+            return
+        import _tkinter
+        previous = _tkinter.getbusywaitinterval()
+        if previous > self.TK_WAIT_MS:
+            _tkinter.setbusywaitinterval(self.TK_WAIT_MS)
+            self._tk_wait_restore = (_tkinter, previous)
+
+    def _unwatch_core(self):
+        if self._event_fd is not None:
+            self.root.deletefilehandler(self._event_fd)
+            self._event_fd = None
+
+    def _on_core_ready(self, fd, mask):
+        if self._after_id is not None:
+            self.root.after_cancel(self._after_id)
+            self._after_id = None
+        self._tick()
+
     def _tick(self):
         self._after_id = None
         if not self.running:
@@ -119,6 +159,8 @@ class RingNES:
                     self._set_status()
             if not self.core.is_alive and not self._failed:
                 self._fail('Core process exited unexpectedly')
+            if not self.core.is_alive:
+                self._unwatch_core()
             if (self._ready and not
                     (self._failed or self._reset_pending or self.paused)):
                 frame = self.core.latest_frame(self._last_sequence)
@@ -137,9 +179,11 @@ class RingNES:
                 self._set_status()
         except Exception as error:
             # A failed renderer must not leave the core consuming CPU.
+            self._unwatch_core()
             self.core.close()
             self._fail(str(error))
-        self._after_id = self.root.after(self.POLL_MS, self._tick)
+        delay = self.WATCHDOG_MS if self._event_fd is not None else self.POLL_MS
+        self._after_id = self.root.after(delay, self._tick)
 
     def toggle_pause(self, event=None):
         if (self.running and self._ready and not
@@ -170,7 +214,9 @@ class RingNES:
             else:
                 self.paused = False
                 self._ready = False
+                self._unwatch_core()
                 self.core.restart()
+                self._watch_core()
             self._set_status()
             LOGGER.info("Requested core reset")
         except (OSError, RuntimeError) as error:
@@ -179,12 +225,17 @@ class RingNES:
 
     def stop(self):
         self.running = False
+        self._unwatch_core()
         self.keyboard.enabled = False
         self.keyboard.release_all()
         if self._after_id is not None:
             self.root.after_cancel(self._after_id)
             self._after_id = None
         self.core.close()
+        if self._tk_wait_restore is not None:
+            module, previous = self._tk_wait_restore
+            module.setbusywaitinterval(previous)
+            self._tk_wait_restore = None
 
     def close(self, event=None):
         if self._closed:
