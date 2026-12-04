@@ -12,6 +12,7 @@ from bus import Bus
 from cartridge import Cartridge
 from backend import BACKENDS
 from native_build import load_native_bus
+from audio import AudioPlayer
 
 
 WIDTH = 256
@@ -37,9 +38,10 @@ def _invalidate_frame(lock, valid, fps):
 
 def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
               sequence, valid, fps, debug, log_path, backend='python',
-              frame_pending=None):
+              frame_pending=None, audio_enabled=False):
     """Only this process owns CPU/PPU/Bus. No Tk objects cross this boundary."""
     logger = logging.getLogger(__name__)
+    player = None
     try:
         if log_path is not None:
             logging.basicConfig(
@@ -57,7 +59,12 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
             if bus.backend == 'cython':
                 bus = load_native_bus()(cart, debug=debug)
         bus.reset()
-        connection.send({'type': 'ready', 'pid': os.getpid(), 'backend': bus.backend})
+        if audio_enabled:
+            bus.apu.enable_sampling()
+            player = AudioPlayer()
+            player.start()
+        connection.send({'type': 'ready', 'pid': os.getpid(),
+                         'backend': bus.backend, 'audio': audio_enabled})
         paused = False
         failed = False
         frame_clocks = 0
@@ -65,11 +72,16 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
         fps_started = next_frame_at
         fps_frames = 0
         current_fps = 0.0
+        pending_pcm = b''
         while not stop.is_set():
             while connection.poll():
                 command, payload = connection.recv()
                 if command == 'pause':
                     paused = bool(payload)
+                    if player is not None:
+                        player.set_paused(paused)
+                        bus.apu.drain_pcm()
+                        pending_pcm = b''
                     fps_started = next_frame_at = time.perf_counter()
                     fps_frames = 0
                     current_fps = 0.0
@@ -82,6 +94,9 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                         bus.reset()
                         frame_clocks = 0
                         paused, failed = bool(payload), False
+                        if player is not None:
+                            player.set_paused(paused)
+                            pending_pcm = b''
                         fps_started = next_frame_at = time.perf_counter()
                         fps_frames = 0
                         current_fps = 0.0
@@ -99,7 +114,20 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
             if paused or failed:
                 connection.poll(0.05)
                 continue
-            remaining = next_frame_at - time.perf_counter()
+            if player is not None:
+                player.check_error()
+                if pending_pcm:
+                    if not player.submit(pending_pcm):
+                        connection.poll(0.003)
+                        continue
+                    pending_pcm = b''
+                if player.queued_frames >= player.target_frames:
+                    # Sound-device consumption paces simulation. Never wait
+                    # on a full audio queue without checking control commands.
+                    connection.poll(0.003)
+                    continue
+            remaining = (next_frame_at - time.perf_counter()
+                         if player is None else 0)
             if remaining > 0:
                 # A control command interrupts frame pacing immediately.
                 connection.poll(min(remaining, 0.05))
@@ -117,6 +145,8 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                         frame_clocks += 1
                         if bus.ppu.frame_complete:
                             break
+                if player is not None and bus.apu.buffered_samples >= player.block_frames:
+                    pending_pcm = bus.apu.drain_pcm()
                 if bus.ppu.frame_complete:
                     bus.ppu.frame_complete = False
                     frame_clocks = 0
@@ -155,6 +185,9 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                         f'{MAX_FRAME_CLOCKS} clocks')
             except Exception as error:
                 failed = True
+                if player is not None:
+                    player.set_paused(True)
+                    pending_pcm = b''
                 _invalidate_frame(frame_lock, valid, fps)
                 connection.send({'type': 'error', 'message': str(error),
                                  'traceback': traceback.format_exc()})
@@ -170,6 +203,12 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
         except (EOFError, BrokenPipeError, OSError):
             pass
     finally:
+        if player is not None:
+            try:
+                player.close()
+                logger.info('Closed audio output; underruns=%d', player.underruns)
+            except Exception:
+                logger.exception('Cannot close audio output')
         connection.close()
         logging.shutdown()
 
@@ -177,9 +216,11 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
 class EmulatorProcess:
     """GUI-side handle with shared storage for the latest complete RGB frame."""
 
-    def __init__(self, rom_path, debug=False, log_path=None, backend='python'):
+    def __init__(self, rom_path, debug=False, log_path=None, backend='python',
+                 audio=False):
         if backend not in BACKENDS:
             raise ValueError(f'Unknown backend: {backend}')
+        self.audio = bool(audio)
         self.backend = backend
         self.rom_path = str(Path(rom_path).resolve())
         self.debug = debug
@@ -218,7 +259,8 @@ class EmulatorProcess:
             args=(self.rom_path, self._child_connection, self._stop,
                   self._buttons, self._pixels, self._frame_lock,
                   self._sequence, self._valid, self._fps,
-                  self.debug, self.log_path, self.backend, self._frame_pending),
+                  self.debug, self.log_path, self.backend, self._frame_pending,
+                  self.audio),
             daemon=True)
         self._process.start()
         self._child_connection.close()

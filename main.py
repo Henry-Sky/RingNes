@@ -24,11 +24,12 @@ class RingNES:
     TK_WAIT_MS = 2
 
     def __init__(self, rom_path, scale=2, debug=False, log_path=None,
-                 backend='cython'):
+                 backend='cython', audio=True):
         self.rom_path = Path(rom_path)
         self.scale = scale
         self.core = EmulatorProcess(rom_path, debug=debug, log_path=log_path,
-                                    backend=backend)
+                                    backend=backend, audio=audio)
+        self._audio_enabled = bool(audio)
         self._backend = backend
         self.root = None
         self.screen = None
@@ -92,9 +93,10 @@ class RingNES:
         state = ("Resetting" if self._reset_pending else
                  "Starting" if not self._ready else
                  "Paused" if self.paused else "Running")
+        audio = ' | Audio: on' if self._audio_enabled else ''
         self.screen.set_status(
             f"{state} [{self._backend}] | Core: {self._core_fps:.1f} FPS | "
-            f"Display: {self._display_fps:.1f} FPS | "
+            f"Display: {self._display_fps:.1f} FPS{audio} | "
             "Arrows: move | Z: A | X: B | Enter: Start | "
             "Right Shift: Select | Space: pause | R: reset | Esc: quit")
 
@@ -273,6 +275,8 @@ def main(argv=None):
                         help="write CPU instruction details to the runtime log")
     parser.add_argument('--backend', choices=BACKENDS, default='cython',
                         help='core backend (default: cython); requires a native build')
+    parser.add_argument('--no-audio', action='store_false', dest='audio',
+                        help='disable audio playback (enabled by default)')
     args = parser.parse_args(argv)
     try:
         log_path = configure_logging(args.debug)
@@ -281,8 +285,9 @@ def main(argv=None):
         return 1
     print(f"Runtime log: {log_path}", flush=True)
     try:
-        return RingNES(args.rom_path, args.scale, debug=args.debug,
-                       log_path=log_path, backend=args.backend).start()
+        options = {'debug': args.debug, 'log_path': log_path,
+                   'backend': args.backend, 'audio': args.audio}
+        return RingNES(args.rom_path, args.scale, **options).start()
     except (OSError, ValueError, RuntimeError) as error:
         LOGGER.error("Cannot start emulator: %s", error)
         LOGGER.debug("Startup failure", exc_info=True)

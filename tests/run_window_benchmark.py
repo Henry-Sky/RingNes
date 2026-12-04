@@ -19,7 +19,7 @@ def measure(rom_path, mode, frames, warmup, scale):
     import tkinter as tk
 
     root = tk.Tk()
-    app = RingNES(rom_path, scale=scale)
+    app = RingNES(rom_path, scale=scale, audio=False)
     if mode == 'baseline':
         # Reproduce the former 8 ms poll and default _tkinter wait.
         app._watch_core = lambda: None

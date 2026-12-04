@@ -48,6 +48,7 @@ cdef class NativeController:
 cdef class NativeBus:
     cdef public NativeCpu cpu
     cdef public NativePpu ppu
+    cdef public object apu
     cdef public object cpuRam
     cdef public list controllers
     cdef uint8_t[::1] _ram
@@ -78,6 +79,7 @@ cdef class NativeBus:
         self.controllers = [self._pad0, None]
         self.ppu = NativePpu()
         self.ppu.connectCart(cart)
+        self.apu = Apu2A03()
         self.cpu = NativeCpu(self)
         self.dma_dummy = True
 
@@ -122,12 +124,16 @@ cdef class NativeBus:
         cdef int data = 0
         cdef NativeController pad
         addr &= 65535
+        if addr == 16405:
+            return self.apu.read_status(self._data_latch, bool(readonly))
         if addr >= 32768:
             data = self._prg[addr & self._prg_mask]
         elif addr <= 8191:
             data = self._ram[addr & 2047]
         elif addr <= 16383:
             data = self.ppu._cpu_read(addr & 7, readonly)
+        elif addr <= 16404:
+            data = self._data_latch
         elif addr == 16406 or addr == 16407:
             pad = self._pad0 if addr == 16406 else self._pad1
             data = (self._data_latch & 224) | (pad._read(readonly) if pad is not None else 0)
@@ -143,6 +149,9 @@ cdef class NativeBus:
         addr &= 65535
         data &= 255
         self._data_latch = data
+        if 16384 <= addr <= 16403 or addr == 16405 or addr == 16407:
+            self.apu.cpu_write(addr, data)
+            return
         if addr >= 32768:
             return  # NROM PRG is read-only, including CPU RMW instructions.
         if addr <= 8191:
@@ -174,6 +183,7 @@ cdef class NativeBus:
         self._cart.reset()
         self.cpu._reset()
         self.ppu.reset()
+        self.apu.reset()
         self._clock_counter = 0
         self._nmi_pending = False
         self.irq_line = False
@@ -188,6 +198,9 @@ cdef class NativeBus:
             self.ppu.nmi = False
             self._nmi_pending = True
         if self._clock_counter % 3 == 0:
+            # The APU remains the Python reference model on both backends.
+            # Keep its clock and I/O order identical before optimizing calls.
+            self.apu.clock()
             if self.dma_transfer:
                 if self.dma_dummy:
                     if self._clock_counter & 1:
@@ -206,7 +219,7 @@ cdef class NativeBus:
                     if self._nmi_pending:
                         self.cpu._nmi()
                         self._nmi_pending = False
-                    elif self.irq_line:
+                    elif self.irq_line or self.apu.irq:
                         self.cpu._irq()
                 self.cpu._clock_cpu()
         self._clock_counter += 1
@@ -232,5 +245,6 @@ cdef class NativeBus:
                 'dma_data': self._dma_data, 'dma_dummy': bool(self.dma_dummy),
                 'dma_transfer': bool(self.dma_transfer), 'cpu_data_latch': self._data_latch,
                 'cpu_ram': bytes(self.cpuRam), 'prg': bytes(self._prg),
+                'apu': self.apu.snapshot(),
                 'controllers': [pad.snapshot() if pad is not None else None
                                 for pad in self.controllers]}

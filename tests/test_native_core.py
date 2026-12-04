@@ -11,6 +11,7 @@ from native_build import extension_path, load_native_bus, load_native_module
 from tests.run_nestest import parse_reference
 from tests.test_native_ppu import reference_snapshot, reference_rgb
 from tests.test_runtime import write_rom
+from tests.run_apu_audio import configure_tone
 
 NativeBus = load_native_bus() if extension_path().is_file() else None
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,7 @@ class NativeCoreTests(unittest.TestCase):
             'dma_transfer': self.reference.dma_transfer,
             'cpu_data_latch': self.reference.cpu_data_latch,
             'cpu_ram': bytes(self.reference.cpuRam), 'prg': bytes(self.cart.vPRGMemory),
+            'apu': self.reference.apu.snapshot(),
             'controllers': [None if pad is None else {
                 'buttons': pad.buttons, 'shift': pad._shift, 'strobe': pad._strobe}
                             for pad in self.reference.controllers]}
@@ -202,6 +204,40 @@ class NativeCoreTests(unittest.TestCase):
                 self.advance(4096)
             self.assertEqual(reference_rgb(self.reference.ppu), self.native.ppu.rgb_bytes())
             self.reference.ppu.frame_complete = self.native.ppu.frame_complete = False
+
+    def test_python_apu_pcm_matches_with_native_cpu_and_ppu(self):
+        for bus in (self.reference, self.native):
+            bus.apu.enable_sampling()
+            configure_tone(bus.apu)
+        samples = bytearray()
+        for _ in range(2):
+            while not self.reference.ppu.frame_complete:
+                self.advance(1024)
+                expected = self.reference.apu.drain_pcm()
+                self.assertEqual(self.native.apu.drain_pcm(), expected)
+                samples.extend(expected)
+            self.reference.ppu.frame_complete = self.native.ppu.frame_complete = False
+        self.assertGreater(len(samples), 3000)
+        self.assertTrue(any(samples))
+
+    def test_apu_status_open_bus_and_irq_during_oam_dma_match(self):
+        for bus in (self.reference, self.native):
+            while bus.apu.frame_cycle < 29826:
+                bus.apu.clock()
+            bus.cpu.status = 0x20
+            bus.cpuWrite(0x4014, 2)
+        self.advance(2048)
+        self.assertTrue(self.native.apu.irq)
+        for bus in (self.reference, self.native):
+            bus.cpuWrite(0x100, 0x20)
+        self.assertEqual(self.reference.cpuRead(0x4015, True),
+                         self.native.cpuRead(0x4015, True))
+        self.assertTrue(self.native.apu.irq)
+        self.assertEqual(self.reference.cpuRead(0x4015, False),
+                         self.native.cpuRead(0x4015, False))
+        self.assertFalse(self.native.apu.irq)
+        self.assertEqual(self.native.cpu_data_latch, 0x20)
+        self.assert_same()
 
     def test_irq_level_and_nmi_priority_at_instruction_boundaries(self):
         source = {'active': True}

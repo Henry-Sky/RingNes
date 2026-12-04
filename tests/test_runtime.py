@@ -196,3 +196,66 @@ class RuntimeTests(unittest.TestCase):
         error = next(call.args[0] for call in connection.send.call_args_list
                      if call.args[0]['type'] == 'error')
         self.assertIn('3 clocks', error['message'])
+
+    def test_audio_generates_pcm_and_handles_pause_reset_resume(self):
+        # CPU programs pulse 1, then loops forever. No device or Tk required.
+        program = bytearray([0x78])
+        for addr, value in ((0x4017, 0xC0), (0x4015, 1), (0x4000, 0xBF),
+                            (0x4001, 8), (0x4002, 0xFD), (0x4003, 0x08)):
+            program.extend((0xA9, value, 0x8D, addr & 255, addr >> 8))
+        loop = 0x8000 + len(program)
+        program.extend((0x4C, loop & 255, loop >> 8))
+        write_rom(self.rom, program)
+        blocks = []
+        player = Mock()
+        player.queued_frames, player.target_frames, player.block_frames = 0, 960, 480
+        player.submit.side_effect = lambda data: blocks.append(bytes(data)) or True
+        stop = Mock()
+        stop.is_set.side_effect = lambda: len(blocks) >= 3
+        connection = Mock()
+        commands = iter((('pause', True), ('reset', True), ('pause', False)))
+        remaining = [3]
+
+        def poll(timeout=0):
+            return len(blocks) >= 1 and remaining[0] > 0
+
+        def receive():
+            remaining[0] -= 1
+            return next(commands)
+
+        connection.poll.side_effect = poll
+        connection.recv.side_effect = receive
+        with patch('runtime.AudioPlayer', return_value=player):
+            _run_core(str(self.rom), connection, stop, self.core._buttons,
+                      self.core._pixels, self.core._frame_lock,
+                      self.core._sequence, self.core._valid, self.core._fps,
+                      False, None, backend=self.core.backend, audio_enabled=True)
+        self.assertEqual(len(blocks), 3)
+        self.assertTrue(any(any(block) for block in blocks))
+        self.assertTrue(all(len(block) >= 960 for block in blocks))
+        self.assertEqual([call.args[0] for call in
+                          player.set_paused.call_args_list], [True, True, False])
+        events = [call.args[0]['type'] for call in connection.send.call_args_list]
+        self.assertEqual(events, ['ready', 'paused', 'reset', 'paused'])
+        player.close.assert_called_once()
+
+    def test_audio_device_start_failure_is_reported_and_closed(self):
+        connection = Mock()
+        player = Mock()
+        player.start.side_effect = RuntimeError('device unavailable')
+        with (patch('runtime.AudioPlayer', return_value=player),
+              self.assertLogs('runtime', level='ERROR')):
+            _run_core(str(self.rom), connection, self.core._stop,
+                      self.core._buttons, self.core._pixels, self.core._frame_lock,
+                      self.core._sequence, self.core._valid, self.core._fps,
+                      False, None, backend=self.core.backend, audio_enabled=True)
+        error = connection.send.call_args.args[0]
+        self.assertEqual(error['type'], 'error')
+        self.assertIn('device unavailable', error['message'])
+        player.close.assert_called_once()
+
+    def test_audio_can_be_selected_on_native_cpu_backend(self):
+        core = EmulatorProcess(self.rom, backend='cython', audio=True)
+        self.addCleanup(core.close)
+        self.assertTrue(core.audio)
+        self.assertEqual(core.backend, 'cython')

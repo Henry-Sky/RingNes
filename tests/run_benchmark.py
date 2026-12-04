@@ -26,6 +26,7 @@ def frame_state(bus, rgb):
         'vram': bus.ppu.vram_addr, 'tram': bus.ppu.tram_addr,
         'fine_x': bus.ppu.fine_x, 'nmi': bus.ppu.nmi,
         'oam': [bus.ppu.read_oam_byte(index) for index in range(256)],
+        'apu': bus.apu.snapshot(),
     }
 
 
