@@ -15,11 +15,13 @@ from main import RingNES
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def measure(rom_path, mode, frames, warmup, scale):
+def measure(rom_path, mode, frames, warmup, scale, audio=False):
     import tkinter as tk
 
+    (ROOT / 'logs').mkdir(exist_ok=True)
     root = tk.Tk()
-    app = RingNES(rom_path, scale=scale, audio=False)
+    app = RingNES(rom_path, scale=scale, audio=audio,
+                  log_path=ROOT / 'logs/window-audio-core.log' if audio else None)
     if mode == 'baseline':
         # Reproduce the former 8 ms poll and default _tkinter wait.
         app._watch_core = lambda: None
@@ -77,14 +79,18 @@ def main():
     parser.add_argument('--scale', type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument('--mode', choices=('compare', 'baseline', 'optimized'),
                         default='compare')
+    parser.add_argument('--audio', action='store_true',
+                        help='include PCM generation and real audio playback')
     args = parser.parse_args()
     if args.frames < 2 or args.warmup < 0:
         parser.error('frames must be at least 2 and warmup must be nonnegative')
     modes = ('baseline', 'optimized') if args.mode == 'compare' else (args.mode,)
-    results = [measure(args.rom_path, mode, args.frames, args.warmup, args.scale)
+    results = [measure(args.rom_path, mode, args.frames, args.warmup, args.scale, args.audio)
                for mode in modes]
     report = {'python': sys.version, 'scale': args.scale, 'warmup': args.warmup,
-              'scope': 'Real Tk RGB uploads; core capped at 60 FPS. '
+              'audio': args.audio,
+              'scope': 'Real Tk RGB uploads; core paced by audio when enabled, '
+                       'otherwise capped at 60 FPS. '
                        'Cadence does not measure physical monitor presentation.',
               'results': results}
     directory = ROOT / 'logs'

@@ -6,8 +6,10 @@ from apu import Apu2A03
 
 
 class ApuTests(unittest.TestCase):
+    apu_class = Apu2A03
+
     def setUp(self):
-        self.apu = Apu2A03()
+        self.apu = self.apu_class()
         self.advance(3)  # Complete the initial deterministic reset write.
 
     def advance(self, count):
@@ -15,7 +17,7 @@ class ApuTests(unittest.TestCase):
             self.apu.clock()
 
     def test_power_up_is_silent_and_frame_irq_enabled(self):
-        apu = Apu2A03()
+        apu = self.apu_class()
         self.assertEqual(apu.enabled, 0)
         self.assertEqual(apu.length_counters, (0, 0, 0, 0))
         self.assertEqual(apu.read_status(), 0)

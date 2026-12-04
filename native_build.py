@@ -50,6 +50,10 @@ def load_native_bus():
     return load_native_module().NativeBus
 
 
+def load_native_apu():
+    return load_native_module().NativeApu
+
+
 def build():
     try:
         from Cython.Build import cythonize
@@ -59,7 +63,11 @@ def build():
     output = output_directory()
     output.mkdir(parents=True, exist_ok=True)
     modules = cythonize(
-        [Extension(MODULE_NAME, [str(ROOT / 'native' / 'core.pyx')])],
+        [Extension(MODULE_NAME, [str(ROOT / 'native' / 'core.pyx')],
+                   # Preserve Python's separate floating-point operations so
+                   # filter/PCM results do not change through fused multiply-add.
+                   extra_compile_args=(['/fp:strict'] if platform.system() == 'Windows'
+                                       else ['-ffp-contract=off']))],
         build_dir=str(output / 'generated'), annotate=True,
         compiler_directives={'language_level': 3, 'boundscheck': True,
                              'wraparound': False})

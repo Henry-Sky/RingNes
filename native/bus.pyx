@@ -48,7 +48,8 @@ cdef class NativeController:
 cdef class NativeBus:
     cdef public NativeCpu cpu
     cdef public NativePpu ppu
-    cdef public object apu
+    cdef readonly object apu
+    cdef NativeApu _apu
     cdef public object cpuRam
     cdef public list controllers
     cdef uint8_t[::1] _ram
@@ -62,7 +63,7 @@ cdef class NativeBus:
     cdef uint8_t _dma_page, _dma_addr, _dma_data, _data_latch
     cdef public bint dma_dummy, dma_transfer
 
-    def __init__(self, cart, debug=False):
+    def __init__(self, cart, debug=False, apu_backend='cython'):
         if cart.nMapperID != 0 or type(cart.GetMapper()) is not Mapper_000:
             raise NotImplementedError('Cython core currently supports Mapper 000 only')
         if cart.nPRGBanks not in (1, 2) or len(cart.vPRGMemory) != cart.nPRGBanks * 16384:
@@ -79,7 +80,14 @@ cdef class NativeBus:
         self.controllers = [self._pad0, None]
         self.ppu = NativePpu()
         self.ppu.connectCart(cart)
-        self.apu = Apu2A03()
+        if apu_backend == 'cython':
+            self._apu = NativeApu()
+            self.apu = self._apu
+        elif apu_backend == 'python':
+            from apu import Apu2A03
+            self.apu = Apu2A03()  # Previous bridge, for paired benchmarks.
+        else:
+            raise ValueError('Unknown APU backend: ' + str(apu_backend))
         self.cpu = NativeCpu(self)
         self.dma_dummy = True
 
@@ -125,6 +133,8 @@ cdef class NativeBus:
         cdef NativeController pad
         addr &= 65535
         if addr == 16405:
+            if self._apu is not None:
+                return self._apu._read_status(self._data_latch, readonly)
             return self.apu.read_status(self._data_latch, bool(readonly))
         if addr >= 32768:
             data = self._prg[addr & self._prg_mask]
@@ -150,7 +160,10 @@ cdef class NativeBus:
         data &= 255
         self._data_latch = data
         if 16384 <= addr <= 16403 or addr == 16405 or addr == 16407:
-            self.apu.cpu_write(addr, data)
+            if self._apu is not None:
+                self._apu._cpu_write(addr, data)
+            else:
+                self.apu.cpu_write(addr, data)
             return
         if addr >= 32768:
             return  # NROM PRG is read-only, including CPU RMW instructions.
@@ -198,9 +211,10 @@ cdef class NativeBus:
             self.ppu.nmi = False
             self._nmi_pending = True
         if self._clock_counter % 3 == 0:
-            # The APU remains the Python reference model on both backends.
-            # Keep its clock and I/O order identical before optimizing calls.
-            self.apu.clock()
+            if self._apu is not None:
+                self._apu._clock_cpu()
+            else:
+                self.apu.clock()
             if self.dma_transfer:
                 if self.dma_dummy:
                     if self._clock_counter & 1:
@@ -219,7 +233,8 @@ cdef class NativeBus:
                     if self._nmi_pending:
                         self.cpu._nmi()
                         self._nmi_pending = False
-                    elif self.irq_line or self.apu.irq:
+                    elif (self.irq_line or (self._apu._irq() if self._apu is not None
+                                           else self.apu.irq)):
                         self.cpu._irq()
                 self.cpu._clock_cpu()
         self._clock_counter += 1

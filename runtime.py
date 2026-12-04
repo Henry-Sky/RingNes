@@ -43,6 +43,9 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
     logger = logging.getLogger(__name__)
     player = None
     try:
+        # ctypes slice assignment converts each channel through Python.
+        # A byte view copies the complete frame while holding the same lock.
+        pixel_view = memoryview(pixels).cast('B')
         if log_path is not None:
             logging.basicConfig(
                 filename=log_path,
@@ -165,7 +168,7 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                     if elapsed >= 1:
                         fps_started, fps_frames = now, 0
                     with frame_lock:
-                        pixels[:] = rgb
+                        pixel_view[:] = rgb
                         sequence.value += 1
                         valid.value = True
                         fps.value = current_fps

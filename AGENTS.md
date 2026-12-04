@@ -5,7 +5,7 @@
 RingNes 是一个默认使用 Python 标准库、可选 Cython 核心后端的 NES 模拟器原型。
 
 - `cpu.py`：6502 CPU 指令、寄存器、寻址模式和中断。
-- `apu.py`、`apu_channels.py`：共用的 Python NTSC APU、四声道、混音、PCM 采样及 IRQ。
+- `apu.py`、`apu_channels.py`：Python NTSC APU 参考模型、四声道、混音、PCM 采样及 IRQ。
 - `audio.py`：有界 PCM 队列、声卡输出及标准库 WAV 导出。
 - `ppu.py`：PPU 2C02 寄存器、VRAM、调色板及背景/精灵渲染。
 - `bus.py`：CPU、PPU、卡带之间的地址映射、时钟和 OAM DMA。
@@ -15,7 +15,7 @@ RingNes 是一个默认使用 Python 标准库、可选 Cython 核心后端的 N
 - `runtime.py`：spawn 核心进程、控制管道、共享按钮状态和 RGB 帧缓冲。
 - `registers.py`：共享的固定位宽硬件寄存器；`mirroring.py`：显存镜像模式。
 - `framebuffer.py`：像素类型和帧缓冲；`palette.py`：NES 默认 64 色调色板。
-- `native/`：Cython 源码；`compiled/<system>/<arch>/<python_abi>/`：本地编译产物，不提交。
+- `native/`：CPU/PPU/总线与 `apu.pyx` APU 内核的 Cython 源码；`compiled/<system>/<arch>/<python_abi>/`：本地编译产物，不提交。
 - `README.md`：运行、架构、范围、测试及开发路线的统一说明；测试放在 `tests/`。
 
 ROM 应放在本地 `Rom/` 或 `roms/` 目录中，不得提交到仓库。

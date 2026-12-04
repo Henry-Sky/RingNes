@@ -20,7 +20,7 @@ uv run main.py Roms/nestest.nes
 `display.py` 保留为兼容入口，`--scale 1` 至 `--scale 4` 调整显示倍率，默认 2 倍。
 ROM 请放在本地 `Roms/`，不得提交到仓库。
 
-默认开启声音，Python 与 Cython CPU 后端共用同一个 Python APU；sounddevice 随项目依赖安装：
+默认开启声音，Cython 后端使用原生 APU，Python 后端保留参考 APU；sounddevice 随项目依赖安装：
 
 ```bash
 uv sync --group native
@@ -31,7 +31,7 @@ uv run main.py path/to/game.nes
 默认打开音频设备播放四声道，状态栏显示 Audio；
 `--no-audio` 关闭播放及 PCM 生成，保留 APU 寄存器和 IRQ 时序。
 缺少依赖或设备不可用时明确报错，可用 `--no-audio` 静音运行。
-APU 目前逐 CPU 周期使用 Python 计算，尚未保证实时速度；生产不足时会出现补静音。
+默认原生核心已加速声道、混音与 PCM 采样；Python 参考后端仍可能低于实时速度，生产不足时补静音。
 可先离线合成再播放，用于脱离整机性能验证音频链路：
 
 ```bash
@@ -93,7 +93,8 @@ macOS/Linux 扩展为 `.so`，Windows 为 `.pyd`；不同系统、架构或 ABI 
 ### Cython 核心
 
 原生核心包含 CPU、PPU、总线、DMA 和标准手柄协议，在一个扩展内使用 C 类型
-及直接调用，APU 继续使用 Python，通过原生总线同步时钟、寄存器和 IRQ。
+及直接调用。APU 的帧序列器、四声道、混音和 PCM 采样也在同一扩展内使用 C 类型，
+原生总线直接调用，不再逐 CPU 周期回到 Python。
 Python 每次最多调用一次 `advance(1024)`，内部仍逐时钟执行，
 不跳过硬件事件。仅支持标准 Mapper 000 的水平/垂直镜像，保留参考实现的
 指令边界访存模型及已知限制。默认后端为 `cython`，无需额外传参。
@@ -109,7 +110,7 @@ Cython/setuptools 仅是可选构建依赖，编译后的扩展运行不需要�
 会报告这些错误，也可用 `--backend python` 明确使用参考实现。
 状态栏显示实际后端；原生对象在核心子进程内创建。
 生成的 C、分析 HTML、中间文件和扩展均写入 `compiled/`，不提交仓库。
-差分测试使用 `python -m unittest tests.test_native_ppu tests.test_native_core tests.test_native_runtime -v`；
+差分测试使用 `python -m unittest tests.test_native_ppu tests.test_native_apu tests.test_native_core tests.test_native_runtime -v`；
 未构建对应解释器的扩展时会跳过，应先构建再进行原生验收。
 接入 Python APU 前的一次 nestest 配对基准（6 帧预热、24 帧计时）中，纯 Python、仅原生 PPU、
 完整原生核心分别约为 4.07、16.83、924 FPS，30 帧输出和边界状态一致。
@@ -132,7 +133,7 @@ uv run python -m tests.run_window_benchmark Roms/nestest.nes
 NROM 写保护，以及 PPU 寄存器、读缓冲、镜像、精灵优先级和基本帧时序。
 `UnsignedRegister` 仅截断硬件存储；ALU 中间值保留进位，ROM 偏移和软件计数不截断。
 
-Python 和原生总线均已接入同一个 NTSC Python APU：`$4000–$4013/$4015/$4017` 写入、
+Python 与原生后端实现相同的 NTSC APU 模型：`$4000–$4013/$4015/$4017` 写入、
 长度计数器、四步/五步帧序列、`$4017` 延迟复位、帧 IRQ 与 Mapper IRQ 合并。
 `$4015` 支持只读调试及正常读取副作用；`$4017` 读取仍为第二手柄。
 APU 在 OAM DMA 期间继续计时，暖复位保留序列模式并采用确定性的复位相位。
@@ -149,10 +150,24 @@ CPU 指令级访存仍限制精确时序。
 CPU 太慢时补静音并重新预缓冲，队列偏满时核心等待且继续响应控制命令。
 暂停、复位和退出清理旧声音，采样相位跨视频帧和普通取缓冲操作保留。
 导出、播放基准及欠载统计写入本地 `logs/`。
-当前同机短基准（2 帧预热、4 帧计时，开启 APU 时钟但不生成 PCM）为
-Python 约 2.19 FPS、原生 CPU/PPU 加 Python APU 约 34.43 FPS，6 帧状态一致。
-开启 PCM/真实音频的生成 ROM 初测约 13 FPS；这是后续 Python APU 优化的基线，
-不能沿用 APU 接入前的实时帧率结论。
+同机四声道配对基准（6 帧预热、24 帧计时、48 kHz PCM 开启、不限速、无窗口和设备 I/O）中，
+同一套原生 CPU/PPU 搭配 Python APU 约 11.23 FPS，搭配原生 APU 约 157.55 FPS，
+提升约 14.0 倍，30 帧 PCM 字节、画面及边界状态一致。
+真实声卡加 Tk 窗口复测（2 倍缩放、60 帧预热、240 帧采样）约 60.19 显示 FPS，
+核心报告约 59.97 FPS，当前短样本音频欠载为 0；不代表所有 ROM 或设备均无欠载。
+同时将共享 RGB 写入从 ctypes 逐字节赋值改为缓冲区复制，以减少音频生产被画面发布延迟。
+浮点编译禁用乘加收缩，采样使用与 Python 相同的偶数舍入；保留 Python 参考模型作精确差分。
+原生 APU 的单元测试复用参考模型契约，额外覆盖多采样率、随机带时间戳写入、IRQ 和逐字节 PCM。
+基准可复现（默认生成四声道测试 ROM，也可传入本地 NROM）：
+
+```bash
+uv run python -m tests.run_apu_benchmark --frames 24 --warmup 6
+uv run python -m tests.run_apu_benchmark --rom Roms/nestest.nes
+uv run python -m tests.run_window_benchmark path/to/game.nes --mode optimized --audio
+```
+
+`NativeBus(cart, apu_backend='python')` 仅保留为旧桥接路径，供同机配对基准使用。
+实时运行默认使用原生 APU；扩展更新后需重新运行 `native_build.py`。
 
 尚不支持 DMC 样本播放、PAL APU、扩展音源、NES 2.0、磁盘系统、USB 手柄、2P 键盘映射、连发和扩展设备。
 Mapper 001–004 的部分映射及 IRQ 行为未完成，Mapper 066 未实现；
@@ -228,7 +243,7 @@ python -m tests.run_ppu_rom Roms/ppu-palette_ram.nes --frames 60
 1. 扩大原生核心的回归场景，验证更多平台的窗口刷新与输入延迟。
 2. 补充 sprite hit、sprite overflow、ppu_vbl_nmi 等时序 ROM，完善逐周期行为。
 3. 完善现有 Mapper 的 CHR/PRG 映射和 MMC3 IRQ，再扩展 Mapper 066。
-4. 测量并优化 Python APU，按热点决定是否迁移 Cython；实现 DMC，再增加单步调试和更多输入设备。
+4. 扩大原生 APU 及声音设备回归，补齐 DMC，再增加单步调试和更多输入设备。
 
 ## 参考与版权
 

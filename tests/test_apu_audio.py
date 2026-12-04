@@ -11,8 +11,13 @@ from tests.run_apu_audio import configure_tone
 
 
 class WaveformTests(unittest.TestCase):
+    envelope_class = Envelope
+    pulse_class = Pulse
+    triangle_class = Triangle
+    noise_class = Noise
+
     def test_envelope_divider_decay_restart_and_constant_override(self):
-        env = Envelope()
+        env = self.envelope_class()
         env.control = 0x11
         env.start = True
         env.clock()
@@ -28,7 +33,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(env.decay, 15)
 
     def test_envelope_loop_and_nonloop_zero(self):
-        env = Envelope()
+        env = self.envelope_class()
         env.control = 0x20
         env.clock()
         self.assertEqual(env.decay, 15)
@@ -41,7 +46,7 @@ class WaveformTests(unittest.TestCase):
 
     def test_pulse_duty_sequences_and_length_gate(self):
         expected = ('01000000', '01100000', '01111000', '10011111')
-        pulse = Pulse(True)
+        pulse = self.pulse_class(True)
         pulse.write(1, 8)
         pulse.write(2, 20)
         for duty in range(4):
@@ -54,7 +59,7 @@ class WaveformTests(unittest.TestCase):
             self.assertEqual(''.join(values), expected[duty])
 
     def test_pulse_timer_period_and_register_write_phase(self):
-        pulse = Pulse(True)
+        pulse = self.pulse_class(True)
         pulse.write(2, 10)
         pulse.clock_timer()
         self.assertEqual(pulse.sequence, 1)
@@ -72,7 +77,7 @@ class WaveformTests(unittest.TestCase):
 
     def test_sweep_negation_differs_between_pulses(self):
         for first, target in ((True, 49), (False, 50)):
-            pulse = Pulse(first)
+            pulse = self.pulse_class(first)
             pulse.period = 100
             pulse.write(1, 0x89)
             pulse.clock_sweep()
@@ -80,7 +85,7 @@ class WaveformTests(unittest.TestCase):
             self.assertFalse(pulse.sweep_reload)
 
     def test_sweep_mutes_even_when_disabled_but_negate_can_prevent_overflow(self):
-        pulse = Pulse(True)
+        pulse = self.pulse_class(True)
         pulse.write(0, 0xFF)
         pulse.period = 0x500
         self.assertEqual(pulse.output(1), 0)
@@ -90,7 +95,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(pulse.output(1), 0)
 
     def test_sweep_reload_does_not_skip_a_due_sweep_and_divider_counts(self):
-        pulse = Pulse(False)
+        pulse = self.pulse_class(False)
         pulse.period = 100
         pulse.write(1, 0xA1)  # Enabled, divider 2, positive half-period delta.
         pulse.clock_sweep()
@@ -102,7 +107,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(pulse.period, 225)
 
     def test_triangle_linear_reload_and_control(self):
-        tri = Triangle()
+        tri = self.triangle_class()
         tri.write(0, 3)
         tri.write(3, 0)
         tri.clock_linear()
@@ -118,7 +123,7 @@ class WaveformTests(unittest.TestCase):
         self.assertTrue(tri.reload)
 
     def test_triangle_sequence_holds_dac_when_halted_and_high_write_keeps_phase(self):
-        tri = Triangle()
+        tri = self.triangle_class()
         tri.sequence = 0
         tri.period = 2
         tri.linear = 3
@@ -136,7 +141,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(tri.sequence, 2)
 
     def test_noise_period_is_in_cpu_clocks_and_short_mode_uses_bit_six(self):
-        noise = Noise()
+        noise = self.noise_class()
         noise.clock_timer()  # One half-rate APU tick.
         self.assertEqual(noise.shift, 0x4000)
         noise.clock_timer()
@@ -151,7 +156,7 @@ class WaveformTests(unittest.TestCase):
             self.assertEqual(noise.shift, expected)
 
     def test_noise_long_sequence_repeats_after_32767_shifts(self):
-        noise = Noise()
+        noise = self.noise_class()
         for _ in range(32766):
             noise.timer = 0
             noise.clock_timer()
@@ -161,7 +166,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(noise.shift, 1)
 
     def test_noise_gate_envelope_and_mode_write_preserve_lfsr(self):
-        noise = Noise()
+        noise = self.noise_class()
         noise.write(0, 0x1F)
         noise.shift = 2
         noise.write(2, 0x80)
@@ -174,19 +179,21 @@ class WaveformTests(unittest.TestCase):
 
 
 class PcmTests(unittest.TestCase):
+    apu_class = Apu2A03
+
     @staticmethod
     def clock(apu, count):
         for _ in range(count):
             apu.clock()
 
     def test_disabled_capture_has_no_buffer_growth(self):
-        apu = Apu2A03()
+        apu = self.apu_class()
         configure_tone(apu)
         self.clock(apu, 60000)
         self.assertEqual(apu.buffered_samples, 0)
 
     def test_rational_sample_count_and_drain_preserve_fractional_phase(self):
-        apu = Apu2A03(sample_rate=48000)
+        apu = self.apu_class(sample_rate=48000)
         total = emitted = 0
         for chunk in (1, 37, 80, 1024, 4999, 20000):
             self.clock(apu, chunk)
@@ -195,7 +202,7 @@ class PcmTests(unittest.TestCase):
             self.assertEqual(emitted, total * 48000 * CPU_CLOCK_DEN // CPU_CLOCK_NUM)
 
     def test_pcm_is_identical_for_different_drain_boundaries(self):
-        whole, split = (Apu2A03(sample_rate=48000) for _ in range(2))
+        whole, split = (self.apu_class(sample_rate=48000) for _ in range(2))
         for apu in (whole, split):
             configure_tone(apu)
         self.clock(whole, 20000)
@@ -206,7 +213,7 @@ class PcmTests(unittest.TestCase):
         self.assertEqual(b''.join(blocks), whole.drain_pcm())
 
     def test_silence_and_reset_clear_buffers_and_filter_history(self):
-        apu = Apu2A03(sample_rate=48000)
+        apu = self.apu_class(sample_rate=48000)
         self.clock(apu, 2000)
         self.assertEqual(set(apu.drain_pcm()), {0})
         configure_tone(apu)
@@ -218,7 +225,7 @@ class PcmTests(unittest.TestCase):
         self.assertEqual(apu._lp_output, 0)
 
     def test_capture_capacity_is_bounded_and_overflow_is_explicit(self):
-        apu = Apu2A03(sample_rate=48000, max_samples=1)
+        apu = self.apu_class(sample_rate=48000, max_samples=1)
         with self.assertRaisesRegex(BufferError, 'drain'):
             self.clock(apu, 100)
         self.assertEqual(apu.buffered_samples, 1)
@@ -228,7 +235,7 @@ class PcmTests(unittest.TestCase):
         self.assertEqual(PULSE_MIX[0], 0)
         self.assertEqual(TND_MIX[0], 0)
         self.assertAlmostEqual(PULSE_MIX[15], 95.88 / (8128 / 15 + 100))
-        apu = Apu2A03()
+        apu = self.apu_class()
         apu.cpu_write(0x4011, 0xFF)
         self.assertEqual(apu.channel_levels()[-1], 127)
         self.assertGreater(apu.mixed_output(), 0)
@@ -237,7 +244,7 @@ class PcmTests(unittest.TestCase):
     def test_pulse_and_triangle_pcm_frequencies_match_timer_equations(self):
         for channel, factor, frequency in (('pulse1', 16, 440),
                                            ('triangle', 32, 220)):
-            apu = Apu2A03(sample_rate=48000)
+            apu = self.apu_class(sample_rate=48000)
             configure_tone(apu, channel)
             self.clock(apu, 120000)
             samples = array('h')
@@ -256,6 +263,6 @@ class PcmTests(unittest.TestCase):
     def test_sampling_configuration_bounds(self):
         for rate in (0, 7999, 192001, 48000.5):
             with self.assertRaises(ValueError):
-                Apu2A03(sample_rate=rate)
+                self.apu_class(sample_rate=rate)
         with self.assertRaises(ValueError):
-            Apu2A03(sample_rate=48000, max_samples=0)
+            self.apu_class(sample_rate=48000, max_samples=0)
