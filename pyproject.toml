@@ -1,7 +1,10 @@
 [project]
 name = "ringnes"
 version = "0.1.0"
-description = "A NES emulator prototype implemented with the Python standard library"
+description = "NES emulator with a standard-library Python backend and optional Cython PPU"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+
+[dependency-groups]
+native = ["Cython>=3,<4", "setuptools>=68"]

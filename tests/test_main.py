@@ -158,4 +158,13 @@ class MainTests(unittest.TestCase):
             app_class.return_value.start.return_value = 0
             self.assertEqual(main(['game.nes', '--debug', '--scale', '3']), 0)
         app_class.assert_called_once_with(
-            'game.nes', 3, debug=True, log_path='runtime.log')
+            'game.nes', 3, debug=True, log_path='runtime.log', backend='cython')
+
+    def test_cli_can_explicitly_select_python_backend(self):
+        with (patch('main.configure_logging', return_value='runtime.log'),
+              patch('main.RingNES') as app_class,
+              patch('main.logging.shutdown'), patch('builtins.print')):
+            app_class.return_value.start.return_value = 0
+            self.assertEqual(main(['game.nes', '--backend', 'python']), 0)
+        app_class.assert_called_once_with(
+            'game.nes', 2, debug=False, log_path='runtime.log', backend='python')

@@ -8,6 +8,7 @@ from ppu import Ppu2c02
 from cartridge import Cartridge
 from controller import StandardController
 from registers import UnsignedRegister
+from backend import BACKENDS, select_ppu
 
 
 class Bus:
@@ -16,7 +17,11 @@ class Bus:
     dma_data = UnsignedRegister(8)
     cpu_data_latch = UnsignedRegister(8)
 
-    def __init__(self):
+    def __init__(self, backend='python'):
+        if backend not in BACKENDS:
+            raise ValueError(f'Unknown backend: {backend}')
+        self._backend_request = backend
+        self.backend = 'python'
         self.__nSystemClockCounter = 0
         self.__nmi_pending = False
         self.cpu_data_latch = 0
@@ -80,8 +85,11 @@ class Bus:
         return data
 
     def insertCartridge(self, cart: Cartridge):
+        ppu, backend = select_ppu(cart, self._backend_request, self.ppu)
+        ppu.connectCart(cart)
+        self.ppu = ppu
+        self.backend = backend
         self.__cart = cart
-        self.ppu.connectCart(self.__cart)
 
     def reset(self):
         self.cpu_data_latch = 0

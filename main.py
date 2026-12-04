@@ -11,6 +11,7 @@ from datetime import datetime
 from display import Display
 from keyboard import KeyboardInput
 from runtime import EmulatorProcess
+from backend import BACKENDS
 
 
 LOGGER = logging.getLogger(__name__)
@@ -20,10 +21,13 @@ ROOT = Path(__file__).resolve().parent
 class RingNES:
     POLL_MS = 8
 
-    def __init__(self, rom_path, scale=2, debug=False, log_path=None):
+    def __init__(self, rom_path, scale=2, debug=False, log_path=None,
+                 backend='cython'):
         self.rom_path = Path(rom_path)
         self.scale = scale
-        self.core = EmulatorProcess(rom_path, debug=debug, log_path=log_path)
+        self.core = EmulatorProcess(rom_path, debug=debug, log_path=log_path,
+                                    backend=backend)
+        self._backend = backend
         self.root = None
         self.screen = None
         self.running = False
@@ -83,7 +87,8 @@ class RingNES:
                  "Starting" if not self._ready else
                  "Paused" if self.paused else "Running")
         self.screen.set_status(
-            f"{state} | Core: {self._core_fps:.1f} FPS | Display: {self._display_fps:.1f} FPS | "
+            f"{state} [{self._backend}] | Core: {self._core_fps:.1f} FPS | "
+            f"Display: {self._display_fps:.1f} FPS | "
             "Arrows: move | Z: A | X: B | Enter: Start | "
             "Right Shift: Select | Space: pause | R: reset | Esc: quit")
 
@@ -105,6 +110,7 @@ class RingNES:
                 if event['type'] == 'error':
                     self._fail(event['message'], event.get('traceback'))
                 elif event['type'] in ('ready', 'reset'):
+                    self._backend = event.get('backend', self._backend)
                     self._ready = True
                     self._failed = self._reset_pending = False
                     self.exit_code = 0
@@ -214,6 +220,8 @@ def main(argv=None):
                         help="integer display scale (default: 2)")
     parser.add_argument("--debug", action="store_true",
                         help="write CPU instruction details to the runtime log")
+    parser.add_argument('--backend', choices=BACKENDS, default='cython',
+                        help='PPU backend (default: cython); requires a native build')
     args = parser.parse_args(argv)
     try:
         log_path = configure_logging(args.debug)
@@ -222,7 +230,8 @@ def main(argv=None):
         return 1
     print(f"Runtime log: {log_path}", flush=True)
     try:
-        return RingNES(args.rom_path, args.scale, debug=args.debug, log_path=log_path).start()
+        return RingNES(args.rom_path, args.scale, debug=args.debug,
+                       log_path=log_path, backend=args.backend).start()
     except (OSError, ValueError, RuntimeError) as error:
         LOGGER.error("Cannot start emulator: %s", error)
         LOGGER.debug("Startup failure", exc_info=True)

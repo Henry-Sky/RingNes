@@ -10,6 +10,7 @@ import traceback
 
 from bus import Bus
 from cartridge import Cartridge
+from backend import BACKENDS
 
 
 WIDTH = 256
@@ -34,7 +35,7 @@ def _invalidate_frame(lock, valid, fps):
 
 
 def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
-              sequence, valid, fps, debug, log_path):
+              sequence, valid, fps, debug, log_path, backend='python'):
     """Only this process owns CPU/PPU/Bus. No Tk objects cross this boundary."""
     logger = logging.getLogger(__name__)
     try:
@@ -45,10 +46,10 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                 format=("%(asctime)s %(processName)s %(levelname)s "
                         "%(name)s: %(message)s"),
                 force=True)
-        bus = Bus()
+        bus = Bus(backend=backend)
         bus.insertCartridge(Cartridge(rom_path))
         bus.reset()
-        connection.send({'type': 'ready', 'pid': os.getpid()})
+        connection.send({'type': 'ready', 'pid': os.getpid(), 'backend': bus.backend})
         paused = False
         failed = False
         frame_clocks = 0
@@ -105,9 +106,12 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                     if bus.ppu.frame_complete:
                         bus.ppu.frame_complete = False
                         frame_clocks = 0
-                        rgb = bytes(
-                            channel for pixel in bus.ppu.GetScreen().ColData
-                            for channel in (pixel.red, pixel.green, pixel.blue))
+                        if bus.backend == 'cython':
+                            rgb = bus.ppu.rgb_bytes()
+                        else:
+                            rgb = bytes(
+                                channel for pixel in bus.ppu.GetScreen().ColData
+                                for channel in (pixel.red, pixel.green, pixel.blue))
                         now = time.perf_counter()
                         fps_frames += 1
                         elapsed = now - fps_started
@@ -151,7 +155,10 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
 class EmulatorProcess:
     """GUI-side handle with shared storage for the latest complete RGB frame."""
 
-    def __init__(self, rom_path, debug=False, log_path=None):
+    def __init__(self, rom_path, debug=False, log_path=None, backend='python'):
+        if backend not in BACKENDS:
+            raise ValueError(f'Unknown backend: {backend}')
+        self.backend = backend
         self.rom_path = str(Path(rom_path).resolve())
         self.debug = debug
         self.log_path = str(log_path) if log_path is not None else None
@@ -188,7 +195,7 @@ class EmulatorProcess:
             args=(self.rom_path, self._child_connection, self._stop,
                   self._buttons, self._pixels, self._frame_lock,
                   self._sequence, self._valid, self._fps,
-                  self.debug, self.log_path),
+                  self.debug, self.log_path, self.backend),
             daemon=True)
         self._process.start()
         self._child_connection.close()

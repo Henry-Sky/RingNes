@@ -1,2 +1,3 @@
-# RingNes currently uses only Python's standard library.
+# RingNes's default Python backend uses only the standard library.
+# Optional Cython build tools are managed by the native group in pyproject.toml.
 # Supported Python version: >= 3.10
