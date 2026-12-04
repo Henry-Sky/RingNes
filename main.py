@@ -221,7 +221,7 @@ def main(argv=None):
     parser.add_argument("--debug", action="store_true",
                         help="write CPU instruction details to the runtime log")
     parser.add_argument('--backend', choices=BACKENDS, default='cython',
-                        help='PPU backend (default: cython); requires a native build')
+                        help='core backend (default: cython); requires a native build')
     args = parser.parse_args(argv)
     try:
         log_path = configure_logging(args.debug)

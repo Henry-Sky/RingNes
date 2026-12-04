@@ -2,7 +2,7 @@
 
 ## 项目结构与模块组织
 
-RingNes 是一个默认使用 Python 标准库、可选 Cython PPU 后端的 NES 模拟器原型。
+RingNes 是一个默认使用 Python 标准库、可选 Cython 核心后端的 NES 模拟器原型。
 
 - `cpu.py`：6502 CPU 指令、寄存器、寻址模式和中断。
 - `ppu.py`：PPU 2C02 寄存器、VRAM、调色板及背景/精灵渲染。
@@ -20,7 +20,7 @@ ROM 应放在本地 `Rom/` 或 `roms/` 目录中，不得提交到仓库。
 
 ## 构建、测试与开发命令
 
-项目要求 Python 3.10+，命令行默认使用 Cython PPU。Python 参考后端没有第三方依赖，
+项目要求 Python 3.10+，命令行默认使用 Cython 核心。Python 参考后端没有第三方依赖，
 用 `--backend python` 选择。Cython 后端使用
 `uv sync --group native` 安装构建工具，`uv run --group native python native_build.py`
 编译；原生行为变化须运行 Python/原生差分测试及基准，不能只检查 FPS。

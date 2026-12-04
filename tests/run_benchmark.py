@@ -11,6 +11,7 @@ import time
 
 from bus import Bus
 from cartridge import Cartridge
+from native_build import load_native_bus
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,33 +29,40 @@ def frame_state(bus, rgb):
     }
 
 
-def compare(rom, frames=12, warmup=4):
+def compare(rom, frames=12, warmup=4, include_ppu_only=False):
     if frames < 1 or warmup < 0:
         raise ValueError('frames must be positive and warmup nonnegative')
     buses = {}
-    for backend in ('python', 'cython'):
-        bus = Bus(backend=backend)
-        bus.insertCartridge(Cartridge(rom))
+    modes = ('python', 'cython-ppu', 'cython') if include_ppu_only else ('python', 'cython')
+    for backend in modes:
+        cart = Cartridge(rom)
+        bus = Bus(backend='python' if backend == 'python' else 'cython')
+        bus.insertCartridge(cart)
+        if backend == 'cython':
+            bus = load_native_bus()(cart)
         bus.reset()
         buses[backend] = bus
     samples = {backend: [] for backend in buses}
     states = []
     for index in range(frames + warmup):
         boundary = {}
-        order = ('python', 'cython') if index % 2 == 0 else ('cython', 'python')
+        order = modes if index % 2 == 0 else tuple(reversed(modes))
         for backend in order:
             bus = buses[backend]
             bus.ppu.frame_complete = False
             clocks = 0
             start = time.perf_counter()
             while not bus.ppu.frame_complete:
-                bus.clock()
-                clocks += 1
+                if backend == 'cython':
+                    clocks += bus.advance(min(1024, 100000 - clocks))
+                else:
+                    bus.clock()
+                    clocks += 1
                 if clocks >= 100000:
                     raise RuntimeError('Frame watchdog exceeded')
             elapsed = time.perf_counter() - start
             rgb_start = time.perf_counter()
-            rgb = (bus.ppu.rgb_bytes() if backend == 'cython' else bytes(
+            rgb = (bus.ppu.rgb_bytes() if backend != 'python' else bytes(
                 channel for pixel in bus.ppu.GetScreen().ColData
                 for channel in (pixel.red, pixel.green, pixel.blue)))
             rgb_seconds = time.perf_counter() - rgb_start
@@ -63,10 +71,12 @@ def compare(rom, frames=12, warmup=4):
             if index >= warmup:
                 samples[backend].append({'core_seconds': elapsed,
                                          'rgb_seconds': rgb_seconds})
-        if boundary['python'] != boundary['cython']:
-            differences = [key for key in boundary['python']
-                           if boundary['python'][key] != boundary['cython'][key]]
-            raise RuntimeError(f'Backend mismatch at frame {index}: {differences}')
+        for backend in modes[1:]:
+            if boundary['python'] != boundary[backend]:
+                differences = [key for key in boundary['python']
+                               if boundary['python'][key] != boundary[backend][key]]
+                raise RuntimeError(
+                    f'Backend mismatch ({backend}) at frame {index}: {differences}')
         states.append({'frame': index,
                        'rgb_sha256': boundary['python']['rgb_sha256'],
                        'clocks': boundary['python']['clocks']})
@@ -87,7 +97,7 @@ def compare(rom, frames=12, warmup=4):
         'platform': platform.platform(), 'results': results,
         'speedup': results['cython']['core_fps'] / results['python']['core_fps'],
         'frame_checks': states,
-        'scope': 'CPU/Bus remain Python; only PPU/NROM CHR/rendering are native; no GUI or IPC'}
+        'scope': 'Native CPU/PPU/Bus/DMA/controllers versus Python reference; no GUI or IPC'}
 
 
 def main():
@@ -95,9 +105,11 @@ def main():
     parser.add_argument('rom', type=Path)
     parser.add_argument('--frames', type=int, default=12)
     parser.add_argument('--warmup', type=int, default=4)
+    parser.add_argument('--include-ppu-only', action='store_true',
+                        help='also measure the previous Python CPU/native PPU bridge')
     args = parser.parse_args()
     try:
-        report = compare(args.rom, args.frames, args.warmup)
+        report = compare(args.rom, args.frames, args.warmup, args.include_ppu_only)
     except (OSError, ValueError, RuntimeError, NotImplementedError) as error:
         parser.exit(1, f'{error}\n')
     directory = ROOT / 'logs'

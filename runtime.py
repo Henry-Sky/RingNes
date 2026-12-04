@@ -11,6 +11,7 @@ import traceback
 from bus import Bus
 from cartridge import Cartridge
 from backend import BACKENDS
+from native_build import load_native_bus
 
 
 WIDTH = 256
@@ -46,8 +47,14 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                 format=("%(asctime)s %(processName)s %(levelname)s "
                         "%(name)s: %(message)s"),
                 force=True)
-        bus = Bus(backend=backend)
-        bus.insertCartridge(Cartridge(rom_path))
+        cart = Cartridge(rom_path)
+        if backend == 'cython':
+            bus = load_native_bus()(cart, debug=debug)
+        else:
+            bus = Bus(backend=backend)
+            bus.insertCartridge(cart)
+            if bus.backend == 'cython':
+                bus = load_native_bus()(cart, debug=debug)
         bus.reset()
         connection.send({'type': 'ready', 'pid': os.getpid(), 'backend': bus.backend})
         paused = False
@@ -100,37 +107,43 @@ def _run_core(rom_path, connection, stop, buttons, pixels, frame_lock,
                 state = buttons.value
             bus.controllers[0].set_buttons(state)
             try:
-                for _ in range(CLOCK_BATCH):
-                    bus.clock()
-                    frame_clocks += 1
-                    if bus.ppu.frame_complete:
-                        bus.ppu.frame_complete = False
-                        frame_clocks = 0
-                        if bus.backend == 'cython':
-                            rgb = bus.ppu.rgb_bytes()
-                        else:
-                            rgb = bytes(
-                                channel for pixel in bus.ppu.GetScreen().ColData
-                                for channel in (pixel.red, pixel.green, pixel.blue))
-                        now = time.perf_counter()
-                        fps_frames += 1
-                        elapsed = now - fps_started
-                        if elapsed >= 1 or current_fps == 0:
-                            current_fps = fps_frames / max(elapsed, 1e-9)
-                        if elapsed >= 1:
-                            fps_started, fps_frames = now, 0
-                        with frame_lock:
-                            pixels[:] = rgb
-                            sequence.value += 1
-                            valid.value = True
-                            fps.value = current_fps
-                        # Slow cores run continuously; fast cores are capped.
-                        next_frame_at = max(next_frame_at + FRAME_SECONDS, now)
-                        break
-                    if frame_clocks >= MAX_FRAME_CLOCKS:
-                        raise RuntimeError(
-                            'PPU did not finish a frame within '
-                            f'{MAX_FRAME_CLOCKS} clocks')
+                budget = min(CLOCK_BATCH, MAX_FRAME_CLOCKS - frame_clocks)
+                if bus.backend == 'cython':
+                    frame_clocks += bus.advance(budget)
+                else:
+                    for _ in range(budget):
+                        bus.clock()
+                        frame_clocks += 1
+                        if bus.ppu.frame_complete:
+                            break
+                if bus.ppu.frame_complete:
+                    bus.ppu.frame_complete = False
+                    frame_clocks = 0
+                    if bus.backend == 'cython':
+                        rgb = bus.ppu.rgb_bytes()
+                    else:
+                        rgb = bytes(
+                            channel for pixel in bus.ppu.GetScreen().ColData
+                            for channel in (pixel.red, pixel.green, pixel.blue))
+                    now = time.perf_counter()
+                    fps_frames += 1
+                    elapsed = now - fps_started
+                    if elapsed >= 1 or current_fps == 0:
+                        current_fps = min(fps_frames / max(elapsed, 1e-9),
+                                          1 / FRAME_SECONDS)
+                    if elapsed >= 1:
+                        fps_started, fps_frames = now, 0
+                    with frame_lock:
+                        pixels[:] = rgb
+                        sequence.value += 1
+                        valid.value = True
+                        fps.value = current_fps
+                    # Slow cores run continuously; fast cores are capped.
+                    next_frame_at = max(next_frame_at + FRAME_SECONDS, now)
+                elif frame_clocks >= MAX_FRAME_CLOCKS:
+                    raise RuntimeError(
+                        'PPU did not finish a frame within '
+                        f'{MAX_FRAME_CLOCKS} clocks')
             except Exception as error:
                 failed = True
                 _invalidate_frame(frame_lock, valid, fps)

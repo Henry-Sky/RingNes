@@ -1,4 +1,4 @@
-"""Build/load optional native modules without importing build dependencies at run time."""
+"""Build/load the optional native core without importing build dependencies at run time."""
 
 import argparse
 import importlib.util
@@ -8,7 +8,7 @@ import sys
 import sysconfig
 
 ROOT = Path(__file__).resolve().parent
-MODULE_NAME = '_ringnes_ppu'
+MODULE_NAME = '_ringnes_core'
 
 
 def output_directory(root=ROOT):
@@ -27,11 +27,11 @@ def extension_path(root=ROOT):
     return output_directory(root) / (MODULE_NAME + suffix)
 
 
-def load_native_ppu():
+def load_native_module():
     path = extension_path()
     if not path.is_file():
         raise RuntimeError(
-            f'Native PPU is not built for this interpreter: {path}. '
+            f'Native core is not built for this interpreter: {path}. '
             'Run uv sync --group native, then '
             'uv run --group native python native_build.py')
     spec = importlib.util.spec_from_file_location(MODULE_NAME, path)
@@ -39,7 +39,15 @@ def load_native_ppu():
         raise RuntimeError(f'Cannot load native extension: {path}')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.NativePpu
+    return module
+
+
+def load_native_ppu():
+    return load_native_module().NativePpu
+
+
+def load_native_bus():
+    return load_native_module().NativeBus
 
 
 def build():
@@ -51,7 +59,7 @@ def build():
     output = output_directory()
     output.mkdir(parents=True, exist_ok=True)
     modules = cythonize(
-        [Extension(MODULE_NAME, [str(ROOT / 'native' / 'ppu.pyx')])],
+        [Extension(MODULE_NAME, [str(ROOT / 'native' / 'core.pyx')])],
         build_dir=str(output / 'generated'), annotate=True,
         compiler_directives={'language_level': 3, 'boundscheck': True,
                              'wraparound': False})

@@ -1,4 +1,4 @@
-"""Run the existing real-process lifecycle contract against the native PPU."""
+"""Run the existing real-process lifecycle contract against the complete native core."""
 
 from pathlib import Path
 import unittest

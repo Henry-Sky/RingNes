@@ -60,6 +60,7 @@ class RuntimeTests(unittest.TestCase):
         first = self.wait_for(self.core.latest_frame)
         self.assertEqual(len(first.rgb), FRAME_BYTES)
         self.assertGreater(first.core_fps, 0)
+        self.assertLessEqual(first.core_fps, 60)
         self.core.set_buttons(Button.A)
         palette = create_nes_palette()
         color = palette[0x11]

@@ -1,13 +1,13 @@
 # RingNes
 
-NES 模拟器学习项目，命令行默认使用 Cython 加速 PPU，保留仅依赖标准库的 Python 后端。
+NES 模拟器学习项目，命令行默认使用 Cython 加速核心，保留仅依赖标准库的 Python 后端。
 要求 Python 3.10+；窗口使用 Tkinter。
 当前仍处于原型阶段：CPU 已通过 nestest 的 8991 条指令状态及周期对比，
 PPU 和部分 Mapper 尚未完整实现，暂不具备完整游戏兼容性。
 
 ## 运行
 
-使用支持 Tkinter 的 Python 环境，首次先构建原生 PPU：
+使用支持 Tkinter 的 Python 环境，首次先构建原生核心：
 
 ```bash
 uv sync --group native
@@ -64,14 +64,15 @@ ROM 加载或核心运行错误显示在状态栏；R 可尝试复位，核心�
 macOS/Linux 扩展为 `.so`，Windows 为 `.pyd`；不同系统、架构或 ABI 的产物
 不得混用。
 
-### 可选 Cython PPU
+### Cython 核心
 
-第一阶段将 PPU 寄存器、OAM、NROM CHR 访问和 RGB 渲染编译为原生扩展，
-CPU/Bus 仍由 Python 逐时钟驱动。仅支持标准 Mapper 000 的水平/垂直镜像，
-保留当前参考实现的时序及已知限制。默认后端为 `cython`，无需额外传参。
+原生核心包含 CPU、PPU、总线、DMA 和标准手柄协议，在一个扩展内使用 C 类型
+及直接调用。Python 每次最多调用一次 `advance(1024)`，内部仍逐时钟执行，
+不跳过硬件事件。仅支持标准 Mapper 000 的水平/垂直镜像，保留参考实现的
+指令边界访存模型及已知限制。默认后端为 `cython`，无需额外传参。
 
 ```bash
-uv run python -m tests.run_benchmark Roms/nestest.nes --frames 12 --warmup 4
+uv run python -m tests.run_benchmark Roms/nestest.nes --frames 24 --warmup 6 --include-ppu-only
 ```
 
 构建需要 C 编译器和 Python 开发头文件：macOS 使用 Xcode Command Line Tools，
@@ -81,11 +82,14 @@ Cython/setuptools 仅是可选构建依赖，编译后的扩展运行不需要�
 会报告这些错误，也可用 `--backend python` 明确使用参考实现。
 状态栏显示实际后端；原生对象在核心子进程内创建。
 生成的 C、分析 HTML、中间文件和扩展均写入 `compiled/`，不提交仓库。
-差分测试使用 `python -m unittest tests.test_native_ppu tests.test_native_runtime -v`；
+差分测试使用 `python -m unittest tests.test_native_ppu tests.test_native_core tests.test_native_runtime -v`；
 未构建对应解释器的扩展时会跳过，应先构建再进行原生验收。
-本机一次 nestest 配对基准（4 帧预热、12 帧计时）中，核心从 Python 的
-4.13 FPS 提升至 Cython PPU 的 16.81 FPS，16 帧输出与边界状态一致；
-这是当前机器和短样本的结果，CPU/Bus 仍是 Python，尚未达到实时速度。
+本机一次 nestest 配对基准（6 帧预热、24 帧计时）中，纯 Python、仅原生 PPU、
+完整原生核心分别约为 4.07、16.83、924 FPS，30 帧输出和边界状态一致。
+这些是关闭窗口及限速的短样本吞吐；运行时仍限制核心为 60 FPS。
+本机 Tk 窗口实测约 37 FPS，显示帧率仍受窗口调度影响。
+原生 CPU 同样匹配 nestest 全部 8991 条指令、周期总数和成功码。
+`Bus(backend='cython')` 保留为仅替换 PPU 的参考桥接，实时运行使用完整原生核心。
 
 已覆盖 CPU 位宽和标志位、总线镜像、256 字节 DMA、IRQ 指令边界与 NMI 优先、
 NROM 写保护，以及 PPU 寄存器、读缓冲、镜像、精灵优先级和基本帧时序。
@@ -161,7 +165,7 @@ python -m tests.run_ppu_rom Roms/ppu-palette_ram.nes --frames 60
 
 ## 后续计划
 
-1. 优化 PPU 热路径、寄存器访问和帧传递，在保持正确性的前提下提高实际 FPS。
+1. 优化窗口帧通知与调度，提高显示 FPS，并扩大原生核心的回归场景。
 2. 补充 sprite hit、sprite overflow、ppu_vbl_nmi 等时序 ROM，完善逐周期行为。
 3. 完善现有 Mapper 的 CHR/PRG 映射和 MMC3 IRQ，再扩展 Mapper 066。
 4. 增加单步调试、APU 和更多输入设备，并进行整机回归。

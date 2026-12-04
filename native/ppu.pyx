@@ -506,6 +506,9 @@ cdef class NativePpu:
                     self._sprite_hi[index] = self._sprite_hi[index] << 1 & 255
 
     cpdef void clock(self):
+        self._clock_dot()
+
+    cdef void _clock_dot(self) except *:
         # Exactly one PPU dot; Bus interleaves CPU/DMA after every third call.
         cdef int mask, control, cycle, scanline, flag, vram, attribute, addr
         cdef int i, nOAMEntry, sprite_height, diff, sprite_id, row
