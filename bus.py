@@ -9,6 +9,7 @@ from cartridge import Cartridge
 from controller import StandardController
 from registers import UnsignedRegister
 from backend import BACKENDS, select_ppu
+from apu import Apu2A03
 
 
 class Bus:
@@ -28,6 +29,7 @@ class Bus:
         self.controllers = [StandardController(), None]  # 1P connected, 2P unplugged.
         self.cpuRam = bytearray(2 * 1024)  # $0000 ~ $07FF NES 2KB RAM
         self.ppu = Ppu2c02()
+        self.apu = Apu2A03()
         self.cpu = Cpu6502()
         self.cpu.connectBus(self)
         self.__cart = None
@@ -43,7 +45,9 @@ class Bus:
         addr &= 0xFFFF
         data &= 0xFF
         self.cpu_data_latch = data
-        if self.__cart is not None and self.__cart.cpuWrite(addr, data):
+        if 0x4000 <= addr <= 0x4013 or addr in (0x4015, 0x4017):
+            self.apu.cpu_write(addr, data)
+        elif self.__cart is not None and self.__cart.cpuWrite(addr, data):
             pass
         elif 0x0000 <= addr <= 0x1FFF:
             # 8KB [$0000~$1FFF]: 2KB Ram and 3 * 2KB Mirror Ram
@@ -63,6 +67,10 @@ class Bus:
 
     def cpuRead(self, addr: int, readonly: bool) -> int:
         addr &= 0xFFFF
+        if addr == 0x4015:
+            # Internal APU status keeps D5 open, but does not drive/update
+            # the external CPU data latch and cannot be intercepted by a cart.
+            return self.apu.read_status(self.cpu_data_latch, readonly)
         bCartRead, data = (self.__cart.cpuRead(addr, readonly)
                           if self.__cart is not None else (False, 0))
         if bCartRead:
@@ -73,6 +81,8 @@ class Bus:
         elif 0x2000 <= addr <= 0x3fff:
             # 8KB [$2000~$3FFF]: 1024 Mirror * 8B PPU Resister
             data = self.ppu.cpuRead(addr & 0x0007, readonly)
+        elif 0x4000 <= addr <= 0x4014:
+            data = self.cpu_data_latch  # APU and OAM DMA registers are write-only.
         elif addr in (0x4016, 0x4017):
             controller = self.controllers[addr & 1]
             bit = controller.read(readonly) if controller is not None else 0
@@ -100,6 +110,7 @@ class Bus:
             self.__cart.reset()
         self.cpu.reset()
         self.ppu.reset()
+        self.apu.reset()
         self.__nSystemClockCounter = 0
         self.__nmi_pending = False
         self.dma_page = 0x00
@@ -114,6 +125,7 @@ class Bus:
             self.ppu.nmi = False
             self.__nmi_pending = True
         if self.__nSystemClockCounter % 3 == 0:
+            self.apu.clock()  # Runs even while DMA prevents CPU execution.
             if self.dma_transfer:
                 if self.dma_dummy:
                     if self.__nSystemClockCounter % 2 == 1:
@@ -135,8 +147,9 @@ class Bus:
                     if self.__nmi_pending:
                         self.cpu.nmi()
                         self.__nmi_pending = False
-                    elif (self.__cart is not None
-                          and self.__cart.GetMapper().irqState()):
+                    elif (self.apu.irq
+                          or (self.__cart is not None
+                              and self.__cart.GetMapper().irqState())):
                         # IRQ is a level, not an edge latch. The source keeps
                         # it asserted through masking/DMA/NMI and acknowledges
                         # it via its own register writes, never CPU entry.

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "NES emulator with a standard-library Python backend and optional Cython core"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["sounddevice>=0.5,<0.6"]
 
 [dependency-groups]
 native = ["Cython>=3,<4", "setuptools>=68"]

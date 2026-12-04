@@ -73,6 +73,71 @@ class BusIrqTests(unittest.TestCase):
             self.cpu_cycles()
         self.fail("Instruction did not complete")
 
+    def raise_apu_irq(self):
+        # Isolate arbitration by advancing the real sequencer to its IRQ
+        # window while leaving the CPU at a known instruction boundary.
+        while not self.bus.apu.frame_irq:
+            self.bus.apu.clock()
+        for _ in range(4):
+            self.bus.apu.clock()
+
+    def test_apu_irq_waits_for_boundary_and_cpu_entry_does_not_ack_it(self):
+        self.cpu_cycles()  # Begin the two-cycle LDA.
+        self.raise_apu_irq()
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.stkp, 0xFD)
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8200)
+        self.assertTrue(self.bus.apu.irq)
+        self.assertFalse(self.mapper.active)
+
+    def test_status_read_acknowledges_apu_but_not_mapper_irq(self):
+        self.raise_apu_irq()
+        self.mapper.active = True
+        self.assertEqual(self.bus.cpuRead(0x4015, False) & 0x40, 0x40)
+        self.assertFalse(self.bus.apu.irq)
+        self.assertTrue(self.mapper.active)
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8200)
+        self.assertEqual(self.mapper.clear_calls, 0)
+
+    def test_apu_irq_masked_then_acknowledged_is_not_queued(self):
+        self.bus.cpu.status |= Flags.I.value
+        self.raise_apu_irq()
+        self.cpu_cycles(2)
+        self.assertEqual(self.bus.cpu.stkp, 0xFD)
+        self.bus.cpuRead(0x4015, False)
+        self.bus.cpu.status &= ~Flags.I.value
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8003)
+        self.assertEqual(self.bus.cpu.stkp, 0xFD)
+
+    def test_apu_irq_is_generated_during_dma_and_serviced_afterwards(self):
+        while self.bus.apu.frame_cycle < 29826:
+            self.bus.apu.clock()
+        self.bus.cpuWrite(0x4014, 2)
+        for _ in range(1600):
+            self.bus.clock()
+            if not self.bus.dma_transfer:
+                break
+        self.assertFalse(self.bus.dma_transfer)
+        self.assertTrue(self.bus.apu.frame_irq)
+        self.assertEqual(self.bus.cpu.stkp, 0xFD)
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8200)
+
+    def test_nmi_has_priority_over_apu_irq_without_acknowledging_it(self):
+        self.raise_apu_irq()
+        self.bus.ppu.nmi = True
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8100)
+        self.assertTrue(self.bus.apu.irq)
+        self.finish_instruction()
+        self.cpu_cycles()  # NMI handler RTI.
+        self.finish_instruction()
+        self.cpu_cycles()
+        self.assertEqual(self.bus.cpu.pc, 0x8200)
+
     def test_irq_waits_for_instruction_boundary_and_cpu_clock_slot(self):
         self.bus.clock()  # Begin LDA; its final cycle has not run.
         self.mapper.active = True
